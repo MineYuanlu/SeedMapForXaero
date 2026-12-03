@@ -20,7 +20,9 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: master
+          # schedule 时 github.ref = master；dispatch --ref <分支> 时用该分支
+          # 代码跑候选生成（用于验证 refresh 自身的修复）
+          ref: ${{ github.ref }}
           token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Check for upstream updates
@@ -33,6 +35,7 @@ jobs:
           fi
 
       - name: Commit candidate and push branch
+        id: push
         if: steps.check.outputs.has_updates == 'true'
         run: |
           python3 tools/resolve_toolchain.py update
@@ -42,6 +45,7 @@ jobs:
           git add .github/toolchain-versions.json
           git commit -m "chore(ci): bump toolchain versions (candidate)"
           git push -f origin ci/toolchain-bump
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Trigger full gates on candidate
         if: steps.check.outputs.has_updates == 'true'
@@ -55,6 +59,7 @@ jobs:
         if: steps.check.outputs.has_updates == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CANDIDATE_SHA: ${{ steps.push.outputs.sha }}
         run: |
           set -euo pipefail
           # 上限约 2 小时（120 × 60s），超时视为失败（候选不提交，下周重试）
@@ -64,12 +69,15 @@ jobs:
             local workflow="$1"
             local run_id=""
             for _ in $(seq 1 30); do
+              # 按 head SHA 过滤：只认本次 push 的候选 commit，排除分支上
+              # 历史遗留的旧 run（新 run 注册有几秒延迟，不能按 latest 取）。
               run_id=$(gh run list --workflow "$workflow" --branch ci/toolchain-bump \
-                --event workflow_dispatch --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+                --event workflow_dispatch --commit "$CANDIDATE_SHA" \
+                --limit 1 --json databaseId --jq '.[0].databaseId // empty')
               [ -n "$run_id" ] && { echo "$run_id"; return 0; }
               sleep 20
             done
-            echo "::error::no $workflow run found on ci/toolchain-bump"
+            echo "::error::no $workflow run found on ci/toolchain-bump ($CANDIDATE_SHA)"
             return 1
           }
 

@@ -88,7 +88,9 @@ jobs:
           git checkout ${{ github.sha }} -- .github/toolchain-versions.json
           NDK_VER=$(jq -r '.android.ndk' .github/toolchain-versions.json | tr -d '\r')
           echo "NDK version: ${NDK_VER}"
-          curl -sL -o /tmp/ndk.zip "https://dl.google.com/android/repository/android-ndk-${NDK_VER}-linux.zip"
+          # -f：URL 失效（如版本号拼错）时立即报错退出，
+          # 避免把 404 HTML 错误页存成 ndk.zip 让 unzip 背锅
+          curl -sSfL -o /tmp/ndk.zip "https://dl.google.com/android/repository/android-ndk-${NDK_VER}-linux.zip"
           unzip -q /tmp/ndk.zip -d /tmp
           echo "ANDROID_NDK=/tmp/android-ndk-${NDK_VER}" >> "$GITHUB_ENV"
       - name: Build arm64-v8a (bionic)
