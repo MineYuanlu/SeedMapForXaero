@@ -17,6 +17,10 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           submodules: recursive
+          # 关闭凭证持久化：checkout 默认写入 http.extraheader（内嵌 GITHUB_TOKEN），
+          # 会覆盖 push URL 里的自定义凭证，导致 ADMIN_TOKEN 被架空、
+          # 以 github-actions[bot] 身份推送（无 ruleset bypass，必被拒）
+          persist-credentials: false
       - name: Configure Git
         run: |
           git config user.name "github-actions[bot]"
@@ -24,6 +28,8 @@ jobs:
       - name: Update versions.json from upstream
         run: python3 tools/resolve_versions.py update
       - name: Commit if version list changed
+        env:
+          ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
         run: |
           # 忽略生成的 timestamp，仅当真实矩阵变化时提交
           BEFORE=$(git show HEAD:versions.json | python3 -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["versions"], sort_keys=True))')
@@ -34,5 +40,14 @@ jobs:
           fi
           git add versions.json
           git commit -m "chore(ci): refresh version matrix"
-          git push origin master
+          # 用 admin 凭证直推：required checks 评估不认 workflow_dispatch 产生的
+          # check runs，GITHUB_TOKEN（github-actions[bot]）推送无 ruleset bypass，
+          # 必被拒；ADMIN_TOKEN 用 PAT（ghp_/github_pat_ 均已实证可 bypass）。
+          if ! git push "https://x-access-token:${ADMIN_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" \
+              master 2>push_err.log; then
+            if grep -qE 'GH006|GH013' push_err.log; then
+              echo "::error::master 推送被拒——大概率 ADMIN_TOKEN 过期/失效，请重新生成 PAT 并更新 secret"
+            fi
+            cat push_err.log && exit 1
+          fi
           echo "pushed updated versions.json"

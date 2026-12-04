@@ -23,6 +23,7 @@ import bid.yuanlu.seedmap4xaero.client.cache.CacheHelper;
 import bid.yuanlu.seedmap4xaero.client.cache.CellCache;
 import bid.yuanlu.seedmap4xaero.client.cache.CellCache.CellKey;
 import bid.yuanlu.seedmap4xaero.client.cache.StructureCache;
+import bid.yuanlu.seedmap4xaero.client.biome.BiomeType;
 import bid.yuanlu.seedmap4xaero.client.compat.CompatGui;
 import bid.yuanlu.seedmap4xaero.client.compat.CompatInput;
 import bid.yuanlu.seedmap4xaero.client.configs.basic.LootDisplayMode;
@@ -115,6 +116,24 @@ public class SeedMapClientGameTest implements FabricClientGameTest {
                 }
             }
         }
+
+        // issue #38 回归：try-with-resources close() 的 disconnect 在 Netty 线程触发
+        // DISCONNECT，清理任务经 client.execute 排回客户端线程执行（close() 末尾
+        // waitTicks(2) 已给其执行机会）。若清理缺失或仍跑在 Netty 线程，CellCache.clear()
+        // 会被 RenderSystem 线程断言中断——缓存残留条目、GPU 纹理泄漏、配置仍处于激活态。
+        assertDisconnectCleanup(context);
+    }
+
+    /** 断言断线清理已完成：瓦片缓存清空、配置去激活（见 {@link #xsm$runTest} 末尾注释）。 */
+    private static void assertDisconnectCleanup(ClientGameTestContext context) {
+        context.waitFor(client -> CellCache.entries() == 0, 100);
+        if (ServerConfig.activeMainId() != null) {
+            throw new AssertionError("ServerConfig was not deactivated on disconnect");
+        }
+        if (StructureDataConfig.activeSeed() != null) {
+            throw new AssertionError("StructureDataConfig was not deactivated on disconnect");
+        }
+        LOGGER.info("disconnect cleanup E2E assertions passed");
     }
 
     private void xsm$runAssertions(ClientGameTestContext context, TestSingleplayerContext singleplayer) {
@@ -156,6 +175,8 @@ public class SeedMapClientGameTest implements FabricClientGameTest {
 
         assertPanelScreenshots(context, singleplayer);
 
+        assertBatchSelectionOps(context);
+
         assertHighlightHudHiddenWhenBehind(context, singleplayer);
 
         assertLootTitleTooltipNoCrash(context);
@@ -173,17 +194,25 @@ public class SeedMapClientGameTest implements FabricClientGameTest {
     }
 
     /**
-     * 等待 chunk 渲染完成。跨 fabric-client-gametest 版本兼容：
+     * 等待 chunk 渲染完成。跨 fabric-client-gametest 版本兼容，反射按序尝试三条路径：
      * <ul>
-     * <li>5.1.x（fabric-api 0.153/0.155，MC 26.1）：{@code singleplayer.getClientLevel()}
-     *     返回 {@code TestClientLevelContext}（有 {@code waitForChunksRender()}）</li>
-     * <li>6.0.0（fabric-api 0.156，MC 26.2）：该类型被移除，改走
-     *     {@code singleplayer.getConnection().waitForChunksRender()}</li>
+     * <li>4.x（fabric-api 0.141，MC 1.21.11）：{@code getClientWorld().waitForChunksRender(boolean,int)}</li>
+     * <li>5.1.x（fabric-api 0.153/0.155，MC 26.1）：{@code getClientLevel().waitForChunksRender()}</li>
+     * <li>6.0.0（fabric-api 0.156，MC 26.2+）：{@code getConnection().waitForChunksRender()}</li>
      * </ul>
-     * 用反射统一入口：先试 {@code getClientLevel().waitForChunksRender()}，
-     * 没有则退到 {@code getConnection().waitForChunksRender()}。
      */
     private static void waitForChunksRender(TestSingleplayerContext singleplayer) {
+        try {
+            // 4.x（fabric-api 0.141，MC 1.21.11）路径：TestClientWorldContext.waitForChunksRender(boolean,int)
+            Object world = TestSingleplayerContext.class.getMethod("getClientWorld").invoke(singleplayer);
+            world.getClass().getMethod("waitForChunksRender", boolean.class, int.class).invoke(world, false, 600);
+            return;
+        } catch (NoSuchMethodException e) {
+            // 5.x+：getClientWorld 已移除
+        } catch (ReflectiveOperationException e) {
+            throw new RuntimeException("waitForChunksRender (getClientWorld path) failed", e);
+        }
+
         try {
             Object level = TestSingleplayerContext.class.getMethod("getClientLevel").invoke(singleplayer);
             level.getClass().getMethod("waitForChunksRender").invoke(level);
@@ -210,7 +239,11 @@ public class SeedMapClientGameTest implements FabricClientGameTest {
                 throw new AssertionError("resolveSeed() = " + seed + ", expected " + KNOWN_SEED);
             }
             // 直接验证单机服务器已用该种子
+            //? if >=26.1 {
             Long serverSeed = client.getSingleplayerServer().getWorldGenSettings().options().seed();
+            //?} else {
+            /*Long serverSeed = client.getSingleplayerServer().getWorldData().worldGenOptions().seed();
+            *///?}
             if (!Objects.equals(serverSeed, KNOWN_SEED)) {
                 throw new AssertionError("server seed = " + serverSeed + ", expected " + KNOWN_SEED);
             }
@@ -373,6 +406,7 @@ public class SeedMapClientGameTest implements FabricClientGameTest {
                 throw new AssertionError("failed to read server_config.json", e);
             }
             cfg.setInvisibleBiomes(false); // 还原
+            ServerConfig.flush(); // 立即落盘, 避免残留 true 影响断言/下次运行
 
             // 2. 迁移标记的 region 分片 (12345,-5432) → region (12,-6); mwId "" → default/
             var marksDir = base.resolve("marks")
@@ -641,6 +675,7 @@ public class SeedMapClientGameTest implements FabricClientGameTest {
             StructureDataConfig.setGroup(t.type(),
                     StructureDataConfig.keyOf(t.blockX(), t.blockZ()), null);
             StructureDataConfig.clearGroupColor(StructureGroups.DONE);
+            StructureDataConfig.flush();
         });
         context.waitTick();
         LOGGER.info("panel screenshots taken");
@@ -648,6 +683,51 @@ public class SeedMapClientGameTest implements FabricClientGameTest {
 
     private static void setStructTab(ClientGameTestContext context, int tab) {
         context.runOnClient(client -> SeedMapPanel.activePanel().testSelectStructTab(tab));
+    }
+
+    /**
+     * 批量选择操作 E2E (面板 全选/全不选/反选/只显搜索): 经 test 钩子走与真实点击
+     * 同路径的 section 批量方法 (BiomeSection.applyBatch / StructSection.applyBatch),
+     * 断言 WorldConfig 状态语义; 结束时恢复全启用态, 不影响后续用例。
+     */
+    private static void assertBatchSelectionOps(ClientGameTestContext context) {
+        context.runOnClient(client -> {
+            SeedMapPanel panel = SeedMapPanel.activePanel();
+            if (panel == null) {
+                throw new AssertionError("SeedMapPanel not registered for batch ops");
+            }
+            int totalBiomes = BiomeType.values().length;
+            int totalTypes = StructureType.values().length;
+
+            // 生物群系: 全不选 → 0; 只显搜索 → 仅命中 (0, total) 开区间
+            if (panel.testBiomeBatch("none") != 0) {
+                throw new AssertionError("biome batch 'none' should disable all known biomes");
+            }
+            panel.testSetBiomeSearch("ocean");
+            int only = panel.testBiomeBatch("only");
+            if (only <= 0 || only >= totalBiomes) {
+                throw new AssertionError("biome batch 'only' with search 'ocean' expected a strict subset, got "
+                        + only + "/" + totalBiomes);
+            }
+            panel.testSetBiomeSearch("");
+            if (panel.testBiomeBatch("all") != totalBiomes) {
+                throw new AssertionError("biome batch 'all' should enable all known biomes");
+            }
+            if (panel.testBiomeBatch("invert") != 0) {
+                throw new AssertionError("biome batch 'invert' from all-enabled should disable all");
+            }
+            // 还原全启用 (不污染后续用例)
+            panel.testBiomeBatch("all");
+
+            // 结构类型 tab: 全不选 → 0; 全选 → 全部 (同时清变种位)
+            if (panel.testStructBatch("none") != 0) {
+                throw new AssertionError("struct batch 'none' should disable all types");
+            }
+            if (panel.testStructBatch("all") != totalTypes) {
+                throw new AssertionError("struct batch 'all' should enable all types");
+            }
+            LOGGER.info("batch selection ops passed (biomes {}, types {})", totalBiomes, totalTypes);
+        });
     }
 
     /**

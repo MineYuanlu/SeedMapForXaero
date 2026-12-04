@@ -15,6 +15,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 import bid.yuanlu.seedmap4xaero.client.biome.BiomeKeys;
+import bid.yuanlu.seedmap4xaero.client.biome.BiomeType;
 import bid.yuanlu.seedmap4xaero.client.structure.StructureBitFlag;
 import bid.yuanlu.seedmap4xaero.client.structure.StructureBitFlagView;
 import bid.yuanlu.seedmap4xaero.client.structure.StructureInfo;
@@ -23,6 +24,7 @@ import bid.yuanlu.seedmap4xaero.client.structure.StructureType;
 import bid.yuanlu.seedmap4xaero.client.structure.StructureTypes;
 import bid.yuanlu.seedmap4xaero.client.configs.core.JsonCodec;
 import bid.yuanlu.seedmap4xaero.utils.BitSetView;
+import it.unimi.dsi.fastutil.ints.IntCollection;
 
 /**
  * 单个 (mainId, dim, mwId) 的世界配置。
@@ -91,6 +93,33 @@ public class WorldConfig {
         return new BitSetView(set);
     }
 
+    // ─── 结构批量操作 (render-only, 不触发 native/瓦片缓存同步) ──
+
+    /** 全部启用: 清全部类型位与变种位。 */
+    public void enableAllStructures() {
+        for (StructureInfo t : StructureTypes.all()) {
+            disabledStructure.setStructure(t.id(), false);
+            for (int v = 0; v <= 30; v++)
+                if (disabledStructure.isVariantSet(t.id(), v))
+                    disabledStructure.setVariant(t.id(), v, false);
+        }
+        main.makeDirty();
+    }
+
+    /** 全部禁用: 置全部类型位 (变种位不动, 被禁用类型遮蔽)。 */
+    public void disableAllStructures() {
+        for (StructureInfo t : StructureTypes.all())
+            disabledStructure.setStructure(t.id(), true);
+        main.makeDirty();
+    }
+
+    /** 反选: 翻转全部类型位 (变种位不动, 与逐类型手动切换语义一致)。 */
+    public void invertStructures() {
+        for (StructureInfo t : StructureTypes.all())
+            disabledStructure.flipStructure(t.id());
+        main.makeDirty();
+    }
+
     public void setBiomeDisabled(int id, boolean enabled) {
         if (disabledBiomes == null) {
             disabledBiomes = new BitSet();
@@ -104,6 +133,48 @@ public class WorldConfig {
         if (disabledBiomesView != null)
             return disabledBiomesView;
         return BitSetView.EMPTY;
+    }
+
+    // ─── 生物群系批量操作 (只作用于已知 BiomeType; orphan/未知 id 不动, 避免 JSON 膨胀) ──
+
+    private void ensureBiomeBits() {
+        if (disabledBiomes == null) {
+            disabledBiomes = new BitSet();
+            disabledBiomesView = new BitSetView(disabledBiomes);
+        }
+    }
+
+    /** 全部启用: 恢复 null 哨兵 (JSON 省略该字段, 不落空数组)。 */
+    public void enableAllBiomes() {
+        if (disabledBiomes == null)
+            return;
+        disabledBiomes = null;
+        disabledBiomesView = null;
+        main.makeDirty();
+    }
+
+    /** 全部禁用: 对全部已知 BiomeType 置位。 */
+    public void disableAllBiomes() {
+        ensureBiomeBits();
+        for (BiomeType b : BiomeType.values())
+            disabledBiomes.set(b.id);
+        main.makeDirty();
+    }
+
+    /** 反选: 翻转全部已知 BiomeType 位。 */
+    public void invertBiomes() {
+        ensureBiomeBits();
+        for (BiomeType b : BiomeType.values())
+            disabledBiomes.flip(b.id);
+        main.makeDirty();
+    }
+
+    /** 仅启用给定 id, 其余已知 id 禁用 — 「只显搜索」的过滤列表固化。 */
+    public void enableOnlyBiomes(IntCollection ids) {
+        ensureBiomeBits();
+        for (BiomeType b : BiomeType.values())
+            disabledBiomes.set(b.id, !ids.contains(b.id));
+        main.makeDirty();
     }
 
     /** 世界生成的 MC 版本 (如 "1.21.9"), null 表示跟随客户端。 */
@@ -298,38 +369,4 @@ public class WorldConfig {
         return wc;
     }
 
-    @Override
-    public boolean equals(Object o) {
-        if (this == o)
-            return true;
-        if (!(o instanceof WorldConfig that))
-            return false;
-        return Objects.equals(main, that.main)
-                && Objects.equals(seed, that.seed)
-                && Objects.equals(disabledStructure, that.disabledStructure)
-                && Objects.equals(disabledBiomes, that.disabledBiomes)
-                && Objects.equals(mcVersion, that.mcVersion)
-                && Objects.equals(orphanStructureFlags, that.orphanStructureFlags)
-                && Objects.equals(orphanBiomeKeys, that.orphanBiomeKeys);
-    }
-
-    @Override
-    public int hashCode() {
-        return Objects.hash(main, seed, disabledStructure, disabledBiomes, mcVersion,
-                orphanStructureFlags, orphanBiomeKeys);
-    }
-
-    /** 世界配置文档的 JSON 编解码器，配合 {@code JsonConfigFile} 使用。 */
-    public static final JsonCodec<WorldConfig> JSON_CODEC = new JsonCodec<>() {
-        @Override
-        public JsonObject write(WorldConfig data) {
-            return data.writeJson();
-        }
-
-        @Override
-        public WorldConfig read(JsonObject json) throws IOException {
-            // 独立使用 (单测) 时挂一个空宿主; 生产路径经 ConfigData.readJson 传入真实宿主
-            return WorldConfig.readJson(new ConfigData(), json);
-        }
-    };
 }

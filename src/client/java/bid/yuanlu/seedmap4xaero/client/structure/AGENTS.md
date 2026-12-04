@@ -9,7 +9,8 @@
   （id/key/config/getSpriteIndex/localizedName/isCustom/isHidden）。
   **id 约定：[0, FEATURE_NUM) 原版（= cubiomes 枚举）；[100, 1000) 数据包自定义**
   （= C 侧 `XSM_CUSTOM_STRUCT_MIN/MAX_ID`）。
-- `StructureType` — 26 种原版结构枚举（`implements StructureInfo`），配置来自 C（稀疏类型自带 prob）。
+- `StructureType` — 原版结构枚举（`implements StructureInfo`；native 结构 + `WORLD_SPAWN`
+  Java 伪类型，伪类型 id 超出 native FEATURE_NUM、无 cubiomes 配置），配置来自 C（稀疏类型自带 prob）。
 - `StructureTypes` — 注册表：三个枚举闭合点（byId 解析、集合遍历 `all()`、位集容量 `capacity()`）全部收敛到此。自定义表由 datapack 包世界切换时整体替换（volatile 快照）；`all()` 过滤 `c:hide_from_map` 隐藏项。
 - `CustomStructureType` — 数据包注入的动态类型（不可变；含 iconItem/hidden/weight 与运行时 iconSlot）。**预测无 biome 校验（假阳性）**，见 `doc/datapak.md`。
 - `CustomStructureIcons` — 自定义结构运行时图标 sheet：`c:structure_icons` 物品 → 客户端 `textures/{item,block}/<path>.png` → 两张 DynamicTexture（20px 地图格 + 16px 面板格）。**仅渲染线程** `ensureLoaded()`（惰性，注入表引用变化时重建）；slot 0 = 琥珀菱形回退图标。渲染端按 `type.isCustom()` 分流纹理与 UV 宽度。

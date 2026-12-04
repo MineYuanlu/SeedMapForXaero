@@ -63,9 +63,15 @@ def latest_msys2_packages(index_html: str, names: "list[str]") -> "dict[str, str
 
 
 def latest_android_ndk(repo_xml: str) -> str:
-    versions = set(re.findall(r"android-ndk-(r\d+[a-z]*)-", repo_xml))
+    # 只匹配正式版直链文件名（r23+ 命名为 android-ndk-<ver>-linux.zip）。
+    # beta/rc 条目形如 android-ndk-r31-beta1-linux-x86_64.zip，"<ver>" 位置
+    # 是 "r31-beta1"（含数字），不匹配 -(r\d+[a-z]*)-linux\.zip。
+    # （r23 前的老命名 ...-linux-x86_64.zip 不在匹配内，属 2021 年版本，无影响。）
+    versions = set(re.findall(r"android-ndk-(r\d+[a-z]*)-linux\.zip", repo_xml))
+    # 双保险：显式排除预发布号，防止未来命名变化把 beta 混进来。
+    versions = {v for v in versions if not re.search(r"(beta|rc|alpha)", v)}
     if not versions:
-        raise SystemExit("error: no NDK versions found in repository2 XML")
+        raise SystemExit("error: no stable NDK versions found in repository2 XML")
 
     def ndk_key(v: str) -> "tuple":
         m = re.match(r"r(\d+)([a-z]*)", v)
