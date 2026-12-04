@@ -24,6 +24,10 @@ jobs:
           # 代码跑候选生成（用于验证 refresh 自身的修复）
           ref: ${{ github.ref }}
           token: ${{ secrets.GITHUB_TOKEN }}
+          # 关闭凭证持久化：checkout 默认写入 http.extraheader（内嵌 GITHUB_TOKEN），
+          # 会覆盖 push URL 里的自定义凭证，导致 ADMIN_TOKEN 被架空、
+          # 以 github-actions[bot] 身份推送（无 ruleset bypass，必被拒）
+          persist-credentials: false
 
       - name: Check for upstream updates
         id: check
@@ -37,6 +41,8 @@ jobs:
       - name: Commit candidate and push branch
         id: push
         if: steps.check.outputs.has_updates == 'true'
+        env:
+          ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
         run: |
           python3 tools/resolve_toolchain.py update
           git config user.name "github-actions[bot]"
@@ -44,7 +50,14 @@ jobs:
           git checkout -B ci/toolchain-bump
           git add .github/toolchain-versions.json
           git commit -m "chore(ci): bump toolchain versions (candidate)"
-          git push -f origin ci/toolchain-bump
+          # persist-credentials 已关闭，候选分支也用 ADMIN_TOKEN 推
+          if ! git push -f "https://x-access-token:${ADMIN_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" \
+              "HEAD:refs/heads/ci/toolchain-bump" 2>push_err.log; then
+            if grep -qE 'GH006|GH013' push_err.log; then
+              echo "::error::候选分支推送被拒——检查 ADMIN_TOKEN（PAT 是否过期/失效，或 scope 不足）"
+            fi
+            cat push_err.log && exit 1
+          fi
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Trigger full gates on candidate
@@ -112,13 +125,13 @@ jobs:
           ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
         run: |
           # master 若在此期间前移会 non-ff 失败 → 本 job 红字，下周重新出候选重试。
-          # 用 admin PAT 直推：required checks 评估不认 workflow_dispatch 产生的
-          # check runs，GITHUB_TOKEN 直推新 commit 必被 GH006 拒（enforce_admins
-          # 为 false，admin 身份可 bypass）。
+          # 用 admin 凭证直推：required checks 评估不认 workflow_dispatch 产生的
+          # check runs，GITHUB_TOKEN（github-actions[bot]）推送无 ruleset bypass，
+          # 必被拒；ADMIN_TOKEN 用 PAT（ghp_/github_pat_ 均已实证可 bypass）。
           if ! git push "https://x-access-token:${ADMIN_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" \
               ci/toolchain-bump:master 2>push_err.log; then
-            if grep -q GH006 push_err.log; then
-              echo "::error::GH006: master 推送被拒——大概率 ADMIN_TOKEN 过期或权限不足（fine-grained，Contents: write），请续期"
+            if grep -qE 'GH006|GH013' push_err.log; then
+              echo "::error::master 推送被拒——大概率 ADMIN_TOKEN 过期/失效，请重新生成 PAT 并更新 secret"
             fi
             cat push_err.log && exit 1
           fi
