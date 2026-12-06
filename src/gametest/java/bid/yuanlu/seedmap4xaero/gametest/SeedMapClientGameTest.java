@@ -1087,8 +1087,12 @@ public class SeedMapClientGameTest implements FabricClientGameTest {
                 Files.createDirectories(root.resolve("data/xsmtest/worldgen/structure_set"));
                 Files.createDirectories(root.resolve("data/xsmtest/worldgen/structure"));
                 Files.createDirectories(root.resolve("data/c/worldgen"));
+                // 1.21.11 校验: range 声明的 min 必须 ≥15 (更旧版本读不懂
+                // min_format/max_format 字段), max 超当前 pack_format(81) 时
+                // 两代字段 (supported_formats 与 min_format/max_format) 都要求;
+                // 26.x 校验宽松, 宽 range 通吃。
                 Files.writeString(root.resolve("pack.mcmeta"), """
-                        {"pack":{"pack_format":1,"supported_formats":{"min_inclusive":1,"max_inclusive":999999},"min_format":1,"max_format":999999,"description":"xsm e2e"}}""");
+                        {"pack":{"pack_format":1,"supported_formats":{"min_inclusive":15,"max_inclusive":999999},"min_format":15,"max_format":999999,"description":"xsm e2e"}}""");
                 Files.writeString(root.resolve("data/xsmtest/worldgen/structure_set/alpha.json"),
                         setJson(2358902, "xsmtest:alpha"));
                 Files.writeString(root.resolve("data/xsmtest/worldgen/structure_set/beta.json"),
