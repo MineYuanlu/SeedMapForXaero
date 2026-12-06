@@ -451,6 +451,14 @@ task compileNativeWindows {
 // 归档内布局与旧散文件一致：native/<os>/<arch>/<libname>。
 def nativeTar = tasks.register('packNativeTar', Tar) {
 	description 'Stage platform natives into a single tar (input for native.tar.xz).'
+	// CI 全新 checkout 时 src/main/c/build/<target>/ 由 compileNative 在执行期创建；
+	// 不声明依赖会让 Tar 在编译前求值目录 → NO-SOURCE。
+	if (skipNative != 'true') {
+		dependsOn compileNative
+		if (skipNativeWindows != 'true') {
+			dependsOn compileNativeWindows
+		}
+	}
 	archiveFileName = 'native.tar'
 	destinationDirectory = layout.buildDirectory.dir('native-archive')
 	compression = Compression.NONE
