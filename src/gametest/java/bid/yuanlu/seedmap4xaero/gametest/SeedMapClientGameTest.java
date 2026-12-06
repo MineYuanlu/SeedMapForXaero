@@ -1088,7 +1088,7 @@ public class SeedMapClientGameTest implements FabricClientGameTest {
                 Files.createDirectories(root.resolve("data/xsmtest/worldgen/structure"));
                 Files.createDirectories(root.resolve("data/c/worldgen"));
                 Files.writeString(root.resolve("pack.mcmeta"), """
-                        {"pack":{"pack_format":1,"supported_formats":{"min_inclusive":1,"max_inclusive":999999},"description":"xsm e2e"}}""");
+                        {"pack":{"pack_format":1,"supported_formats":{"min_inclusive":1,"max_inclusive":999999},"min_format":1,"max_format":999999,"description":"xsm e2e"}}""");
                 Files.writeString(root.resolve("data/xsmtest/worldgen/structure_set/alpha.json"),
                         setJson(2358902, "xsmtest:alpha"));
                 Files.writeString(root.resolve("data/xsmtest/worldgen/structure_set/beta.json"),
