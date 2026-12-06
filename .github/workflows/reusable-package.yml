@@ -94,6 +94,10 @@ jobs:
             versions/1.21.11/build/libs/seed-map-for-xaero-*.jar; do
             case "$JAR" in *-sources.jar) continue ;; esac
             test -f "$JAR" || { echo "::error::missing jar: $JAR"; exit 1; }
+            unzip -p "$JAR" native/native.tar.xz | tar -tJf - > /tmp/native-list.txt || {
+              echo "::error::missing or unreadable native/native.tar.xz in $JAR"
+              exit 1
+            }
             for lib in \
               native/linux/x86_64/libxsmcore.so \
               native/linux/aarch64/libxsmcore.so \
@@ -101,12 +105,13 @@ jobs:
               native/android/x86_64/libxsmcore.so \
               native/macos/universal/libxsmcore.dylib \
               native/windows/x86_64/xsmcore.dll; do
-              unzip -l "$JAR" | grep -q "$lib" || {
-                echo "::error::missing $lib in $JAR"
+              grep -qx "$lib" /tmp/native-list.txt || {
+                echo "::error::missing $lib in $JAR native archive"
+                cat /tmp/native-list.txt
                 exit 1
               }
             done
-            echo "JAR bundles all platforms: $JAR"
+            echo "JAR bundles all platforms in native.tar.xz: $JAR"
           done
       - uses: actions/upload-artifact@v7
         with:

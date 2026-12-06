@@ -1,6 +1,18 @@
 import groovy.json.JsonSlurper
 import org.apache.tools.ant.taskdefs.condition.Os
 import org.gradle.api.services.BuildServiceParameters
+import org.gradle.api.tasks.bundling.Compression
+
+// buildscript：native.tar.xz 打包（LZMA2）用；运行时同一库由 `include` 嵌套进 mod jar。
+buildscript {
+	repositories {
+		maven { url "https://maven.aliyun.com/repository/public" }
+		mavenCentral()
+	}
+	dependencies {
+		classpath 'org.tukaani:xz:1.10'
+	}
+}
 
 // ─── Stonecutter 中央版本化构建脚本 ─────────────────────────────────────────
 // 本脚本对 versions/ 下每个节点各求值一次（stonecutter centralScript），
@@ -175,6 +187,11 @@ dependencies {
 	loomx.applyMojangMappings()
 	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
 	modImplementation "net.fabricmc.fabric-api:fabric-api:${fabricApiVersion}"
+
+	// XZ 解压（native.tar.xz → 当前平台 .so）：编译期需要 implementation，
+	// 发布 jar 由 include 嵌套到 META-INF/jars/（Fabric loader 会加入 classpath）。
+	implementation 'org.tukaani:xz:1.10'
+	include 'org.tukaani:xz:1.10'
 
 	// Better PVP 是可选独立 Xaero mod，其 POM 的 `+` 版本可能解析出不兼容旧版
 	// World Map 的版本；本 mod 不用它，排除以保证矩阵下 classpath 有效。
@@ -428,6 +445,50 @@ task compileNativeWindows {
 	}
 }
 
+// ─── native 归档：全平台 native 合成单个 native.tar.xz ─────────────────────
+// JAR 只内嵌一个 native.tar.xz（xz 大字典能跨架构复用 cubiomes 相同的只读
+// 数据表，比逐文件 deflate 小 ~4 倍）；运行时 Xsm 解压当前平台那一份。
+// 归档内布局与旧散文件一致：native/<os>/<arch>/<libname>。
+def nativeTar = tasks.register('packNativeTar', Tar) {
+	description 'Stage platform natives into a single tar (input for native.tar.xz).'
+	archiveFileName = 'native.tar'
+	destinationDirectory = layout.buildDirectory.dir('native-archive')
+	compression = Compression.NONE
+	[
+		'src/main/c/build/linux-x86_64':  'native/linux/x86_64',
+		'src/main/c/build/linux-aarch64': 'native/linux/aarch64',
+		'src/main/c/build/android-arm64': 'native/android/arm64',
+		'src/main/c/build/android-x86_64': 'native/android/x86_64',
+		'src/main/c/build/macos':         'native/macos/universal',
+		'src/main/c/build-mingw/x86_64':  'native/windows/x86_64',
+	].each { src, dest ->
+		from(rootProject.file(src)) {
+			into dest
+			include 'libxsmcore.so', 'libxsmcore.dylib', 'xsmcore.dll'
+		}
+	}
+}
+
+def nativeTarXz = tasks.register('packNativeTarXz') {
+	description 'Compress staged native tar with xz (LZMA2 preset 9e).'
+	dependsOn nativeTar
+	def tarFile = nativeTar.flatMap { it.archiveFile }
+	def xzFile = layout.buildDirectory.file('native-archive/native.tar.xz')
+	inputs.file(tarFile)
+	outputs.file(xzFile)
+	doLast {
+		def src = tarFile.get().asFile
+		def dst = xzFile.get().asFile
+		dst.parentFile.mkdirs()
+		new org.tukaani.xz.XZOutputStream(
+			new java.io.BufferedOutputStream(new java.io.FileOutputStream(dst)),
+			new org.tukaani.xz.LZMA2Options(9)
+		).withCloseable { xz ->
+			src.withInputStream { xz << it }
+		}
+	}
+}
+
 processClientResources {
 	if (skipNative != 'true') {
 		dependsOn compileNative
@@ -435,19 +496,9 @@ processClientResources {
 			dependsOn compileNativeWindows
 		}
 	}
-	// JAR 内 /native/<os>/<arch>/ 布局，与 Xsm.loadNativeLibrary 对应：
-	//   linux/    → libxsmcore.so (glibc, x86_64 / aarch64)
-	//   android/  → libxsmcore.so (bionic/NDK, arm64 / x86_64)  —— FCL/Pojav 用
-	//   macos/    → libxsmcore.dylib (universal, arm64+x86_64)
-	//   windows/  → xsmcore.dll (x86_64)
-	from(rootProject.file('src/main/c/build/linux-x86_64')) { into 'native/linux/x86_64' }
-	from(rootProject.file('src/main/c/build/linux-aarch64')) { into 'native/linux/aarch64' }
-	from(rootProject.file('src/main/c/build/android-arm64')) { into 'native/android/arm64' }
-	from(rootProject.file('src/main/c/build/android-x86_64')) { into 'native/android/x86_64' }
-	from(rootProject.file('src/main/c/build/macos')) { into 'native/macos/universal' }
-	if (skipNativeWindows != 'true') {
-		from(rootProject.file('src/main/c/build-mingw/x86_64')) { into 'native/windows/x86_64' }
-	}
+	// 单归档替代逐平台散文件；Xsm.loadNativeLibrary 运行时按 os/arch 取条目。
+	dependsOn nativeTarXz
+	from(nativeTarXz) { into 'native' }
 	// mixin compatibilityLevel 按节点 Java 线别展开（JAVA_21 / JAVA_25）
 	def mixinJava = "JAVA_${targetJavaVersion}"
 	inputs.property 'mixinJava', mixinJava

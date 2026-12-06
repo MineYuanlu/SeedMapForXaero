@@ -2,6 +2,7 @@ package bid.yuanlu.seedmap4xaero.client.nativeapi;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -12,12 +13,14 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.SharedConstants;
 
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.tukaani.xz.XZInputStream;
 
 import bid.yuanlu.seedmap4xaero.client.cache.CacheHelper;
 import bid.yuanlu.seedmap4xaero.client.cache.QueryPointCache;
@@ -36,14 +39,47 @@ public final class Xsm {
         loadNativeLibrary();
     }
 
+    /** JAR 内全平台 native 归档（tar.xz，xz 大字典跨架构复用 cubiomes 数据表）。 */
+    private static final String NATIVE_ARCHIVE = "/native/native.tar.xz";
+
     /**
-     * 按运行平台（os × arch × Android）从 JAR 内 {@code /native/<os>/<arch>/} 子目录
+     * 按运行平台（os × arch × Android）从 JAR 内 {@code /native/native.tar.xz}
      * 解压并加载 {@code libxsmcore}。macOS 是 universal dylib，两架构共用一份。
      * Android (FCL/Pojav) 的 JVM 链接 bionic，native 产物必须单独用 NDK 编译。
+     * <p>
+     * 兼容旧布局：若 JAR 内仍有散文件 {@code /native/<os>/<arch>/}（旧版本或调试），
+     * 优先直接取用，避免每次启动解压。
      */
     private static void loadNativeLibrary() {
         String libName = System.mapLibraryName("xsmcore");
-        String resourcePath = nativeResourcePath(libName);
+        Path lib = extractNative(libName);
+        try {
+            System.load(lib.toAbsolutePath().toString());
+            LOGGER.info("[native-load] loaded {} ({} bytes, signal={})",
+                    lib.toAbsolutePath(), lib.toFile().length(), androidSignal());
+            int features = XsmNative.xsmGetStructFEATURE_NUM();
+            LOGGER.info("[native-load] smoke call ok: xsmGetStructFEATURE_NUM()={}", features);
+        } catch (UnsatisfiedLinkError e) {
+            LOGGER.error("[native-load] FAILED to load {} (os={}, arch={}, android={})",
+                    lib.toAbsolutePath(), osName(), archName(), androidSignal(), e);
+            throw e;
+        } catch (Throwable e) {
+            LOGGER.error("[native-load] loaded but smoke call FAILED (os={}, arch={}, android={})",
+                    osName(), archName(), androidSignal(), e);
+            throw e;
+        }
+    }
+
+    /** 取当前平台 native：散文件（旧布局/调试）优先，否则从 tar.xz 归档解压。 */
+    private static Path extractNative(String libName) {
+        String direct = nativeResourcePath(libName);
+        if (Xsm.class.getResource(direct) != null) {
+            return extractSingleResource(direct, libName);
+        }
+        return extractFromArchive(libName);
+    }
+
+    private static Path extractSingleResource(String resourcePath, String libName) {
         Path tmp;
         try {
             tmp = Files.createTempFile(libName, "");
@@ -52,10 +88,7 @@ public final class Xsm {
         }
         try (InputStream in = Xsm.class.getResourceAsStream(resourcePath)) {
             if (in == null) {
-                throw new RuntimeException(
-                        "Native library not found in JAR: " + resourcePath
-                                + " (os=" + osName() + ", arch=" + archName()
-                                + ", android=" + androidSignal() + ")");
+                throw new RuntimeException("Native library not found in JAR: " + resourcePath);
             }
             Files.copy(in, tmp, StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException e) {
@@ -64,20 +97,164 @@ public final class Xsm {
                             + " to " + tmp.toAbsolutePath(), e);
         }
         tmp.toFile().deleteOnExit();
+        return tmp;
+    }
+
+    /**
+     * 从 {@code native.tar.xz} 解压当前平台条目到按 mod 版本隔离的缓存目录。
+     * 缓存命中直接复用，避免每次启动重复解压（xz -9e 解压 ~17 MiB 约 100–200 ms）。
+     */
+    private static Path extractFromArchive(String libName) {
+        String entry = nativeArchiveEntry(libName);
+        Path cacheDir = nativeCacheDir();
+        Path out = cacheDir.resolve(libName);
+        if (Files.isRegularFile(out)) {
+            return out;
+        }
         try {
-            System.load(tmp.toAbsolutePath().toString());
-            LOGGER.info("[native-load] loaded {} ({} bytes, signal={})",
-                    resourcePath, tmp.toFile().length(), androidSignal());
-            int features = XsmNative.xsmGetStructFEATURE_NUM();
-            LOGGER.info("[native-load] smoke call ok: xsmGetStructFEATURE_NUM()={}", features);
-        } catch (UnsatisfiedLinkError e) {
-            LOGGER.error("[native-load] FAILED to load {} (os={}, arch={}, android={})",
-                    tmp.toAbsolutePath(), osName(), archName(), androidSignal(), e);
-            throw e;
-        } catch (Throwable e) {
-            LOGGER.error("[native-load] loaded but smoke call FAILED (os={}, arch={}, android={})",
-                    osName(), archName(), androidSignal(), e);
-            throw e;
+            Files.createDirectories(cacheDir);
+            try (InputStream raw = Xsm.class.getResourceAsStream(NATIVE_ARCHIVE)) {
+                if (raw == null) {
+                    throw new RuntimeException(
+                            "Native archive not found in JAR: " + NATIVE_ARCHIVE
+                                    + " (os=" + osName() + ", arch=" + archName()
+                                    + ", android=" + androidSignal() + ")");
+                }
+                try (XZInputStream xz = new XZInputStream(raw)) {
+                    extractTarEntry(xz, entry, out);
+                }
+            }
+        } catch (IOException e) {
+            throw new RuntimeException(
+                    "Failed to extract " + entry + " from " + NATIVE_ARCHIVE
+                            + " to " + out.toAbsolutePath(), e);
+        }
+        out.toFile().deleteOnExit();
+        return out;
+    }
+
+    /** 归档内路径（与打包侧布局一致）：{@code native/<os>/<arch>/<libname>}。 */
+    private static String nativeArchiveEntry(String libName) {
+        String os = osName();
+        String arch = archName();
+        if ("macos".equals(os)) {
+            arch = "universal";
+        } else if ("android".equals(os) && "aarch64".equals(arch)) {
+            arch = "arm64";
+        }
+        return "native/" + os + "/" + arch + "/" + libName;
+    }
+
+    /** 按 mod 版本 + 平台隔离的 native 缓存目录（旧版本目录不主动清理）。 */
+    private static Path nativeCacheDir() {
+        String version = FabricLoader.getInstance()
+                .getModContainer("seed-map-for-xaero")
+                .map(c -> c.getMetadata().getVersion().getFriendlyString())
+                .orElse("dev");
+        return Path.of(System.getProperty("java.io.tmpdir"), "xsm-native",
+                version + "-" + osName() + "-" + archName());
+    }
+
+    /** 极简 ustar 读取：顺序扫条目，命中目标则写出，否则按 512 对齐跳过。 */
+    private static void extractTarEntry(InputStream in, String target, Path out) throws IOException {
+        byte[] header = new byte[512];
+        while (readFully(in, header)) {
+            if (isZeroBlock(header)) {
+                break;
+            }
+            String name = readCString(header, 0, 100);
+            if (name.startsWith("./")) {
+                name = name.substring(2);
+            }
+            long size = parseOctal(header, 124, 12);
+            int type = header[156] & 0xFF;
+            long padded = (size + 511) & ~511L;
+            if ((type == 0 || type == '0') && name.equals(target)) {
+                try (OutputStream os = Files.newOutputStream(out)) {
+                    copyExactly(in, os, size);
+                }
+                skipExactly(in, padded - size);
+                return;
+            }
+            skipExactly(in, padded);
+        }
+        throw new IOException("entry not found in tar: " + target);
+    }
+
+    private static boolean readFully(InputStream in, byte[] buf) throws IOException {
+        int off = 0;
+        while (off < buf.length) {
+            int n = in.read(buf, off, buf.length - off);
+            if (n < 0) {
+                if (off == 0) {
+                    return false;
+                }
+                throw new IOException("truncated tar header: " + off + "/" + buf.length);
+            }
+            off += n;
+        }
+        return true;
+    }
+
+    private static boolean isZeroBlock(byte[] block) {
+        for (byte b : block) {
+            if (b != 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static String readCString(byte[] buf, int off, int maxLen) {
+        int len = 0;
+        while (len < maxLen && buf[off + len] != 0) {
+            len++;
+        }
+        return new String(buf, off, len, StandardCharsets.UTF_8);
+    }
+
+    private static long parseOctal(byte[] buf, int off, int len) {
+        long value = 0;
+        for (int i = off; i < off + len; i++) {
+            int c = buf[i] & 0xFF;
+            if (c == 0 || c == ' ') {
+                if (value != 0) {
+                    break;
+                }
+                continue;
+            }
+            if (c < '0' || c > '7') {
+                break;
+            }
+            value = (value << 3) + (c - '0');
+        }
+        return value;
+    }
+
+    private static void copyExactly(InputStream in, OutputStream out, long count) throws IOException {
+        byte[] buf = new byte[8192];
+        long remaining = count;
+        while (remaining > 0) {
+            int n = in.read(buf, 0, (int) Math.min(buf.length, remaining));
+            if (n < 0) {
+                throw new IOException("unexpected EOF, " + remaining + " bytes missing");
+            }
+            out.write(buf, 0, n);
+            remaining -= n;
+        }
+    }
+
+    private static void skipExactly(InputStream in, long count) throws IOException {
+        long remaining = count;
+        while (remaining > 0) {
+            long n = in.skip(remaining);
+            if (n <= 0) {
+                if (in.read() < 0) {
+                    throw new IOException("unexpected EOF while skipping " + remaining + " bytes");
+                }
+                n = 1;
+            }
+            remaining -= n;
         }
     }
 
