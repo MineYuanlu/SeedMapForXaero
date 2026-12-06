@@ -17,6 +17,7 @@ import bid.yuanlu.seedmap4xaero.client.configs.perf.PerfConfig;
 *///?}
 
 import bid.yuanlu.seedmap4xaero.client.configs.structure.StructureDataConfig;
+import bid.yuanlu.seedmap4xaero.client.datapack.DatapackStructures;
 import bid.yuanlu.seedmap4xaero.client.nativeapi.Xsm;
 
 import net.minecraft.client.Minecraft;
@@ -213,6 +214,9 @@ public class SeedMapMixin {
             ServerConfig.activate(this.mapProcessor);
             StructureDataConfig.activate(this.mapProcessor);
             DatapackImportsConfig.activate(this.mapProcessor);
+            // 兜底: 世界切换钩子可能错过 (Xaero 首帧拿不到 currentWorldId), 保证首绘前已注入。
+            // ensureLoaded 按 mainId 去重, 正常路径下这里不重复扫描。
+            DatapackStructures.ensureLoaded();
         }
     }
 

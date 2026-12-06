@@ -53,7 +53,13 @@ freqMethod(0=default/1=legacy_type_1/2=legacy_type_2/3=legacy_type_3)]`；entrie
 
 ## 生命周期
 
-- `WorldSwitchMixin`（世界切换/离开）→ `reload()` / `clear()`
+- `WorldSwitchMixin`（世界切换/离开）→ `reload()` / `clear()`。`currentWorldId` 由 Xaero
+  处理线程晚于钩子写入，钩子用 `getMapWorld().getMainId()` 兜底；从非渲染线程进入时
+  派发回客户端线程（激活体会清 GPU 纹理，`CellCache.clear` 有渲染线程断言）。
+- `SeedMapMixin.init`（开图）→ `ensureLoaded()`：按 `loadedMainId` 去重，兜底世界切换
+  钩子被错过的情况（保证首绘前注入；正常路径零额外扫描）。`clear()` 重置标记，重进重扫。
+- **进世界不触发 `END_DATA_PACK_RELOAD`**（该事件只挂在 `MinecraftServer.reloadResources`，
+  即 `/reload` / datapack 命令）——进档自动加载只能靠上面两个钩子。
 - `XaeroSeedMapClient` DISCONNECT → `clear()`
 - `/reload` 热更新：`ServerLifecycleEvents.END_DATA_PACK_RELOAD`（成功时）调度回
 客户端线程调 `reload()`（`XaeroSeedMapClient` 注册）

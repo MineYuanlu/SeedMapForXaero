@@ -13,7 +13,7 @@
   Java 伪类型，伪类型 id 超出 native FEATURE_NUM、无 cubiomes 配置），配置来自 C（稀疏类型自带 prob）。
 - `StructureTypes` — 注册表：三个枚举闭合点（byId 解析、集合遍历 `all()`、位集容量 `capacity()`）全部收敛到此。自定义表由 datapack 包世界切换时整体替换（volatile 快照）；`all()` 过滤 `c:hide_from_map` 隐藏项。
 - `CustomStructureType` — 数据包注入的动态类型（不可变；含 iconItem/hidden/weight 与运行时 iconSlot）。**预测无 biome 校验（假阳性）**，见 `doc/datapak.md`。
-- `CustomStructureIcons` — 自定义结构运行时图标 sheet：`c:structure_icons` 物品 → 客户端 `textures/{item,block}/<path>.png` → 两张 DynamicTexture（20px 地图格 + 16px 面板格）。**仅渲染线程** `ensureLoaded()`（惰性，注入表引用变化时重建）；slot 0 = 琥珀菱形回退图标。渲染端按 `type.isCustom()` 分流纹理与 UV 宽度。
+- `CustomStructureIcons` — 自定义结构运行时图标 sheet：`c:structure_icons` 物品 → 客户端 `textures/{item,block}/<path>.png` → 两张 DynamicTexture（20px 地图格 + 16px 面板格）。**仅渲染线程** `ensureLoaded()`（惰性，注入表引用变化时重建）；slot 0 = 琥珀菱形回退图标。渲染端按 `type.isCustom()` 分流纹理与 UV 宽度。sheet 必须 `NativeImage(..., useCalloc=true)` 零填充（未写入像素 = 透明；`false` 走 memAlloc，堆垃圾的 alpha 会显示成彩色噪点）；动画贴图（竖排帧条）只取首帧。
 - `StructureVisitTracker` — 访问检测：玩家接近结构时自动记录访问（历史最小距离）。
 - `StructureIcons` — 图标枚举：渲染与右键命中共用同一套过滤（disabled flags + 组隐藏）+ 坐标变换。
   `VisibleIconSink` 末参带出标记表中取出的 `StructureMark` 共享引用（零分配），供渲染端做组色解析，免二次 map get。

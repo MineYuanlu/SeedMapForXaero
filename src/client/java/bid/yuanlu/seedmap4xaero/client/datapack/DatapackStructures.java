@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 import com.google.gson.JsonArray;
@@ -14,12 +15,12 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
-import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import bid.yuanlu.seedmap4xaero.client.cache.CacheHelper;
+import bid.yuanlu.seedmap4xaero.client.configs.datapack.DatapackImportsConfig;
 import bid.yuanlu.seedmap4xaero.client.nativeapi.Xsm;
 import bid.yuanlu.seedmap4xaero.client.structure.CustomStructureType;
 import bid.yuanlu.seedmap4xaero.client.structure.HighlightedStructures;
@@ -33,11 +34,11 @@ import net.minecraft.resources.Identifier;
  * 世界切换时扫描集成服务器已启用数据包的 {@code worldgen/structure_set}:
  * <ol>
  * <li>全 {@code minecraft:} 原版结构的集合 → 跳过 (cubiomes 已预测; placement
- *     与原版不一致时 WARN 提示预测可能不准)</li>
+ * 与原版不一致时 WARN 提示预测可能不准)</li>
  * <li>全自定义结构的 {@code random_spread} 集合 → 解析 placement + structures
- *     (保序, 加权掷骰依赖顺序), 经 biome tag 递归解析归类维度</li>
+ * (保序, 加权掷骰依赖顺序), 经 biome tag 递归解析归类维度</li>
  * <li>{@code c:} 元数据: {@code worldgen/structure_icons.json} (图标)、
- *     {@code tags/worldgen/structure/hide_from_map.json} (隐藏)</li>
+ * {@code tags/worldgen/structure/hide_from_map.json} (隐藏)</li>
  * </ol>
  * 构建结果注入 C 侧 ({@code xsmSetCustomStructures}) 与 Java 注册表
  * ({@link StructureTypes}), 并清缓存。预测不做 biome tag 校验 (已知假阳性,
@@ -63,26 +64,61 @@ public final class DatapackStructures {
     }
 
     /**
+     * 已扫描的世界根 (mainId); 供 {@link #ensureLoaded()} 去重。null = 未扫描/扫描失败。
+     */
+    private static volatile @Nullable String loadedMainId;
+
+    /**
      * 世界切换/激活: 扫描数据包并注入。
      * <p>
      * 数据源选择（显式优先级）：手动导入列表非空 → {@code PathDatapackSource}
      * （覆盖一切）；否则单机集成服务器 RM；多人无导入 → 等价清除。
+     * <p>
+     * 扫描失败不记 {@code loadedMainId}, 让下次 {@link #ensureLoaded()} 重试。
      */
     public static ReloadResult reload() {
-        DatapackSource source = DatapackImports.buildSource();
-        if (source != null)
-            return reloadFrom(source);
+        final String mainId = DatapackImportsConfig.activeMainId();
+        final DatapackSource manual = DatapackImports.buildSource();
+        if (manual != null) {
+            final ReloadResult result = reloadFrom(manual);
+            loadedMainId = result.failed() ? null : mainId;
+            return result;
+        }
+        final DatapackSource source;
         try {
             source = ResourceManagerSource.ofIntegratedServer();
         } catch (Throwable t) {
             LOGGER.warn("failed to access integrated server resources", t);
-            source = null;
-        }
-        if (source == null) {
+            loadedMainId = null;
             clear();
             return ReloadResult.EMPTY;
         }
-        return reloadFrom(source);
+        if (source == null) {
+            LOGGER.info("no datapack source for {} (multiplayer without imports or no integrated "
+                    + "server); custom structures cleared", mainId);
+            clear();
+            // 无源是稳定状态 (不随重试变化), 记标记避免每次开图重复探测
+            loadedMainId = mainId;
+            return ReloadResult.EMPTY;
+        }
+        final ReloadResult result = reloadFrom(source);
+        loadedMainId = result.failed() ? null : mainId;
+        return result;
+    }
+
+    /**
+     * 世界根变化时才重扫 (幂等)。世界切换钩子被错过时的兜底: 开图 (渲染线程) 调用。
+     * <p>
+     * 进世界的初始资源加载不触发 {@code END_DATA_PACK_RELOAD}, 且 Xaero 的
+     * {@code checkForWorldUpdate} 首帧可能拿不到 {@code currentWorldId} —— 本方法保证
+     * 地图首次绘制前数据包结构一定已注入。
+     */
+    public static void ensureLoaded() {
+        final String mainId = DatapackImportsConfig.activeMainId();
+        if (mainId == null || Objects.equals(mainId, loadedMainId))
+            return;
+        LOGGER.info("datapack structures not loaded for {}, scanning now", mainId);
+        reload();
     }
 
     private static ReloadResult reloadFrom(DatapackSource source) {
@@ -90,7 +126,7 @@ public final class DatapackStructures {
             ScanResult result = scan(source);
             if (result.types().isEmpty()) {
                 clearInternal();
-                LOGGER.debug("no custom structure sets found in datapacks");
+                LOGGER.info("no custom structure sets in datapacks");
                 return ReloadResult.EMPTY;
             }
             if (!Xsm.setCustomStructures(result.sets(), result.entries())) {
@@ -113,12 +149,14 @@ public final class DatapackStructures {
 
     /** 清除注入 (离开世界/断线/扫描失败)。幂等。 */
     public static void clear() {
+        loadedMainId = null; // 重进同一世界也要重扫 (数据包文件可能已变)
         if (StructureTypes.customTypes().isEmpty())
             return;
         clearInternal();
     }
 
     private static void clearInternal() {
+        loadedMainId = null;
         try {
             Xsm.setCustomStructures(new int[0], new int[0]);
         } catch (Throwable ignored) {
@@ -235,7 +273,8 @@ public final class DatapackStructures {
             return null;
         }
         final double frequency = placement.has("frequency")
-                ? placement.get("frequency").getAsDouble() : 1.0;
+                ? placement.get("frequency").getAsDouble()
+                : 1.0;
         if (frequency <= 0.0 || frequency > 1.0) {
             LOGGER.warn("structure set {}: frequency {} out of (0,1], skipped", setKey, frequency);
             return null;
@@ -559,7 +598,8 @@ public final class DatapackStructures {
     private static @Nullable String optString(JsonObject obj, String key, @Nullable String def) {
         try {
             return obj.has(key) && obj.get(key).isJsonPrimitive()
-                    ? obj.get(key).getAsString() : def;
+                    ? obj.get(key).getAsString()
+                    : def;
         } catch (Exception e) {
             return def;
         }
@@ -568,7 +608,8 @@ public final class DatapackStructures {
     private static int optInt(JsonObject obj, String key, int def) {
         try {
             return obj.has(key) && obj.get(key).isJsonPrimitive()
-                    ? obj.get(key).getAsInt() : def;
+                    ? obj.get(key).getAsInt()
+                    : def;
         } catch (Exception e) {
             return def;
         }

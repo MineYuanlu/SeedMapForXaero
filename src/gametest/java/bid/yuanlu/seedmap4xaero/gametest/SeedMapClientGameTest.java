@@ -31,6 +31,7 @@ import bid.yuanlu.seedmap4xaero.client.configs.basic.ServerConfig;
 import bid.yuanlu.seedmap4xaero.client.configs.perf.PerfConfig;
 import bid.yuanlu.seedmap4xaero.client.configs.structure.StructureDataConfig;
 import bid.yuanlu.seedmap4xaero.client.configs.structure.StructureGroups;
+import bid.yuanlu.seedmap4xaero.client.datapack.DatapackStructures;
 import bid.yuanlu.seedmap4xaero.client.gui.SeedMapPanel;
 import bid.yuanlu.seedmap4xaero.client.mixin.SeedMapMixin;
 import bid.yuanlu.seedmap4xaero.client.nativeapi.Xsm;
@@ -316,6 +317,10 @@ public class SeedMapClientGameTest implements FabricClientGameTest {
             if (mainId == null) {
                 throw new AssertionError("mainId unavailable before map open");
             }
+            // 世界切换钩子现在会在进世界首帧就激活配置 (早于本方法写入 legacy 文件);
+            // 先 deactivate 再写, 保证开图时的首次 activate 仍走 legacy 加载链。
+            ServerConfig.deactivate();
+            StructureDataConfig.deactivate();
             var base = client.gameDirectory.toPath()
                     .resolve("xaero").resolve("seed-map-for-xaero").resolve(mainId);
             try {
@@ -1144,6 +1149,19 @@ public class SeedMapClientGameTest implements FabricClientGameTest {
         context.waitTicks(5);
         context.takeScreenshot("5-real-datapack-map");
         LOGGER.info("real datapack structures visible in REGIONS");
+
+        // 5.5 无 /reload 兜底: 清空注入后关图重开 → SeedMapMixin.init 的 ensureLoaded
+        // 自动重扫 (覆盖"进世界自带数据包、没有任何 reload 事件"的盲区)
+        context.runOnClient(client -> DatapackStructures.clear());
+        context.waitFor(client -> StructureTypes.customTypes().isEmpty(), 100);
+        context.runOnClient(client -> client.setScreenAndShow(null));
+        context.waitTicks(2);
+        openWorldMap(context);
+        context.waitFor(client -> {
+            var keys = StructureTypes.customTypes().stream().map(CustomStructureType::key).toList();
+            return keys.contains("xsmtest:alpha") && keys.contains("xsmtest:beta");
+        }, 400);
+        LOGGER.info("datapack structures re-injected on map reopen without /reload");
 
         // 6. 清理: disable 触发重载 → 无数据包 → clear 路径
         singleplayer.getServer().runCommand("datapack disable \"file/xsmtest_dp\"");

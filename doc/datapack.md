@@ -338,7 +338,7 @@ Terralith 是完全数据驱动的，MC 客户端运行时会话里**动态注�
 | 图标 | ✅ `c:structure_icons` 物品贴图启发式（item/block 两路径）+ 运行时 DynamicTexture sheet（20px/16px 两张）+ 琥珀菱形回退图标 |
 | 测试 | ✅ C 单测 + JVM 解析测试（内存源）+ native 集成测试 + E2E gametest 模拟注入用例 |
 | frequency<1（v1.1） | ✅ 4 种 `frequency_reduction_method` 全支持；native 对拍测试用 `java.util.Random` 复刻 reducer 与 C 侧逐 chunk 一致（YUNG's salt 593751784 / freq 0.003） |
-| `/reload` 热更新（v1.1） | ✅ `ServerLifecycleEvents.END_DATA_PACK_RELOAD`（成功时）调度回客户端线程调 `reload()` |
+| `/reload` 热更新（v1.1） | ✅ `ServerLifecycleEvents.END_DATA_PACK_RELOAD`（成功时）调度回客户端线程调 `reload()`。**该事件只在 `MinecraftServer.reloadResources` 触发，进世界不触发**（进档自动加载见下方世界切换/开图钩子） |
 | 多人手动导入 | ✅ v2.0（`/sm4x datapack add/remove/list` + `DatapackImports` 统一内核，见 §7.2） |
 
 #### 7.1 v1.1 追加（frequency<1 支持）
@@ -388,6 +388,15 @@ Terralith 是完全数据驱动的，MC 客户端运行时会话里**动态注�
   `/datapack enable` 自动重载 → `END_DATA_PACK_RELOAD` hook → 真实 `scan()` →
   断言 config/iconItem/REGIONS → `/datapack disable` 验证清除路径。首次覆盖
   reload 编排 happy path、热更新接线与 c: 图标解析（此前仅回退路径）。
+  追加"无 `/reload` 兜底"用例：`clear()` 后关图重开，`SeedMapMixin.init` 的
+  `ensureLoaded()` 自动重扫（覆盖进档自带数据包、无任何 reload 事件的场景）。
+
+**进世界自动加载修正（v2.1）**：进世界不触发 `END_DATA_PACK_RELOAD`（Fabric 只挂在
+`MinecraftServer.reloadResources`），而 `WorldSwitchMixin` 的 `checkForWorldUpdate`
+钩子首帧拿到的 `currentWorldId` 仍为 null（处理线程 `updateWorldSynced` 才写入），
+且 `setMainValues` 之后不再调用该钩子——旧实现整次激活被静默跳过。修正：钩子用
+`getMapWorld().getMainId()` 兜底 + 非渲染线程派发回客户端线程；`SeedMapMixin.init`
+增加按 `loadedMainId` 去重的 `ensureLoaded()` 安全网。
 
 **测试加固**：scan 容错分支 +10（损坏 JSON/placement 缺失/空 structures/未知
 spread_type 前缀区分/缺 structure 字段/weight 钳制/跨维度跳过/原版 set 被改/

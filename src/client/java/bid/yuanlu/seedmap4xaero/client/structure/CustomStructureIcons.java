@@ -1,6 +1,7 @@
 package bid.yuanlu.seedmap4xaero.client.structure;
 
 import java.io.InputStream;
+import java.util.ArrayList;
 import java.util.List;
 
 import com.mojang.blaze3d.platform.NativeImage;
@@ -82,49 +83,61 @@ public final class CustomStructureIcons {
     }
 
     private static void rebuild(List<CustomStructureType> types) {
-        // slot 0 = 通用回退图标; 之后每个可加载图标的类型占一格
-        final int slots = 1 + countIconTypes(types);
-        final NativeImage sheet = new NativeImage(NativeImage.Format.RGBA, CELL * slots, CELL, false);
-        final NativeImage plain = new NativeImage(NativeImage.Format.RGBA, PLAIN_CELL * slots, PLAIN_CELL, false);
-        drawFallbackIcon(sheet, 0, CELL);
-        drawFallbackIcon(plain, 0, PLAIN_CELL);
-
-        int slot = 1;
-        for (CustomStructureType type : types) {
-            if (type.isHidden())
-                continue;
-            final var item = type.iconItem();
-            if (item == null)
-                continue;
-            final NativeImage img = loadItemTexture(item);
-            if (img == null) {
-                LOGGER.debug("no item texture for {} ({}), using fallback icon", type.key(), item);
-                continue;
+        // 先加载全部图标, 再按实际成功数量分配 sheet: 加载失败的类型回退 slot 0, 不占格
+        // (旧实现按"预计数"分配但失败时 continue, 会留下未写入的空格)。
+        final List<LoadedIcon> loaded = new ArrayList<>();
+        try {
+            for (CustomStructureType type : types) {
+                if (type.isHidden())
+                    continue;
+                final var item = type.iconItem();
+                if (item == null)
+                    continue;
+                final NativeImage img = loadItemTexture(item);
+                if (img == null) {
+                    LOGGER.debug("no item texture for {} ({}), using fallback icon", type.key(), item);
+                    continue;
+                }
+                loaded.add(new LoadedIcon(type, img));
             }
+
+            // slot 0 = 通用回退图标; 之后每个可加载图标的类型占一格
+            final int slots = 1 + loaded.size();
+            // useCalloc=true: 未写入像素必须为零 (全透明)。传 false 走 memAlloc, 未初始化
+            // 堆内存的 alpha 也是垃圾 → 图标透明区会显示彩色噪点。
+            final NativeImage sheet = new NativeImage(NativeImage.Format.RGBA, CELL * slots, CELL, true);
+            final NativeImage plain = new NativeImage(NativeImage.Format.RGBA, PLAIN_CELL * slots, PLAIN_CELL, true);
+            boolean handedOff = false;
             try {
-                blitInto(sheet, slot, CELL, 2, img);
-                blitInto(plain, slot, PLAIN_CELL, 0, img);
+                drawFallbackIcon(sheet, 0, CELL);
+                drawFallbackIcon(plain, 0, PLAIN_CELL);
+                int slot = 1;
+                for (LoadedIcon icon : loaded) {
+                    blitInto(sheet, slot, CELL, 2, icon.image());
+                    blitInto(plain, slot, PLAIN_CELL, 0, icon.image());
+                    icon.type().setIconSlot(slot);
+                    slot++;
+                }
+                register(TEXTURE, sheet);
+                register(PLAIN_TEXTURE, plain);
+                handedOff = true; // 所有权已交 TextureManager (注册失败时 register 内部已 close)
+                sheetWidth = CELL * slots;
+                plainSheetWidth = PLAIN_CELL * slots;
+                LOGGER.debug("custom structure icons rebuilt: {} slots", slots);
             } finally {
-                img.close();
+                if (!handedOff) {
+                    sheet.close();
+                    plain.close();
+                }
             }
-            type.setIconSlot(slot);
-            slot++;
+        } finally {
+            for (LoadedIcon icon : loaded)
+                icon.image().close();
         }
-
-        register(TEXTURE, sheet);
-        register(PLAIN_TEXTURE, plain);
         builtFor = types;
-        sheetWidth = CELL * slots;
-        plainSheetWidth = PLAIN_CELL * slots;
-        LOGGER.debug("custom structure icons rebuilt: {} slots", slots);
     }
 
-    private static int countIconTypes(List<CustomStructureType> types) {
-        int n = 0;
-        for (CustomStructureType t : types)
-            if (!t.isHidden() && t.iconItem() != null)
-                n++;
-        return n;
+    private record LoadedIcon(CustomStructureType type, NativeImage image) {
     }
 
     private static void register(Identifier id, NativeImage image) {
@@ -160,17 +173,24 @@ public final class CustomStructureIcons {
         return null;
     }
 
-    /** 把 16×16 (或更大, 就近缩小) 的物品贴图拷进 sheet 的 slot 格内。 */
+    /**
+     * 把 16×16 (或更大, 就近缩小) 的物品贴图拷进 sheet 的 slot 格内。
+     * <p>
+     * 动画贴图 = 竖排帧条 (每帧 {@code width×width}), 只取首帧: 帧高按宽度钳制,
+     * 避免跨帧采样出花纹。
+     */
     private static void blitInto(NativeImage sheet, int slot, int cell, int inset,
             NativeImage src) {
         final int dstX = slot * cell + inset;
         final int dstY = inset;
         final int dstW = cell - inset * 2;
+        final int srcW = src.getWidth();
+        final int frameH = Math.min(src.getHeight(), srcW);
         for (int y = 0; y < dstW; y++) {
             for (int x = 0; x < dstW; x++) {
-                final int sx = src.getWidth() > dstW ? x * src.getWidth() / dstW : x;
-                final int sy = src.getHeight() > dstW ? y * src.getHeight() / dstW : y;
-                if (sx >= src.getWidth() || sy >= src.getHeight())
+                final int sx = srcW > dstW ? x * srcW / dstW : x;
+                final int sy = srcW > dstW ? y * srcW / dstW : y;
+                if (sx >= srcW || sy >= frameH)
                     continue;
                 sheet.setPixel(dstX + x, dstY + y, src.getPixel(sx, sy));
             }
