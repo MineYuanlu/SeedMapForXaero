@@ -44,6 +44,9 @@ public final class CompatResources {
     public static @NotNull Map<Identifier, Resource> listResources(
             @NotNull ResourceManager rm, @NotNull String folder, @NotNull Predicate<Identifier> filter) {
         final Method method = findMethod(rm.getClass(), "listResources", 2);
+        if (method == null)
+            throw new RuntimeException("ResourceManager.listResources(String,?) not found on " + rm.getClass()
+                    + " — 26.x API 形态变更? (1.21.11 重映射线走 src-legacy 强类型版)");
         final Object filterArg = adaptFilter(method.getParameterTypes()[1], filter);
         try {
             return (Map<Identifier, Resource>) method.invoke(rm, folder, filterArg);
