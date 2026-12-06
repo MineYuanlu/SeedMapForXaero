@@ -133,6 +133,7 @@ Android 产物无法在 CI 直接运行（无 arm64 Android 模拟器），用 E
 5. **fabric-client-gametest 跨版本 API**：4.x（1.21.11）`getClientWorld().waitForChunksRender(boolean,int)`；5.1.x（26.1）`getClientLevel().waitForChunksRender()`；6.0.0（26.2+）改用 `getConnection().waitForChunksRender()`——测试按序反射兼容。同理 `Minecraft.setScreen` 在 26.2 移除，改 `setScreenAndShow`。
 6. **网络同步器 bug**：production run task 加 `-Dfabric.client.gametest.disableNetworkSynchronizer=true`（fabric-docs warning）。
 7. **Java 25 必需**；native 缺失时 native 集成测试自动跳过，但 CI 矩阵行总是完整执行。
+8. **datapack fixture 的 pack.mcmeta 三层校验链（1.21.11）**：`assertRealDatapackReload` 动态写入的 fixture mcmeta 必须同时满足——①max 超当前 pack_format(81) 时 `supported_formats` 与 `min_format/max_format` 两代字段都要；②range 下限 ≥15（更旧版本读不懂新字段，range 会留出无法加载的空洞）；③`pack_format` 必须落在 range 内。26.x 校验宽松、未知字段忽略，同一份宽 range（[15, 999999]）通吃。metadata 校验失败的表象是「pack 已 enable 但 reload 后结构未注入 → 断言超时」，中间会夹一条 `datapack structure scan failed`。
 
 ## 参数命名约定
 

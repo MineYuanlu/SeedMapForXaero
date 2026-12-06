@@ -46,6 +46,7 @@ modern 线新缝出现时的做法：在 compat 门面加方法 + 反射解析�
 | `CompatGui` | `GuiGraphicsExtractor.tooltip`（26.1 六参 / 26.3 七参）、`blit`/`blitSprite` 带 pipeline 重载、`Minecraft.screen`（26.1 字段）→ `Minecraft.gui.screen()`（26.2+ 访问器） | tooltip 参数个数；pipeline 参数类型搬家；blitSprite 按**精确形参形状**匹配（见下）；当前 screen 字段 26.2 移除 |
 | `CompatPose` | 无（`mulPose(Matrix4fc)` 是 26.1/26.3 类型交集） | `rotateYDegrees` 替代被删的 `mulPose(Quaternionf)` |
 | `CompatNoise` | 无（纯自实现） | 26.3 移除 `PerlinSimplexNoise` 的逐位对齐副本，见下 |
+| `CompatResources`（modern 反射版） | `ResourceManager.listResources/listResourceStacks` 过滤参数（26.2 前 `Predicate` → 26.3 `Selector`）、`getResourceStack` 归属接口变动 | datapack 资源扫描全链路；过滤参数经 `Proxy` 适配目标类型 |
 
 重载匹配注意：`GpuDevice.createTexture` 有 `(String,…)` 与 `(Supplier<String>,…)` 两个 7 参
 重载，谓词必须区分 `parameterTypes()[0]`（26.3 上 `getMethods()` 顺序与 26.1 不同，E2E 抓过）。
@@ -54,6 +55,13 @@ modern 线新缝出现时的做法：在 compat 门面加方法 + 反射解析�
 `WrongMethodTypeException`（issue #32，面板群系渲染稳定崩溃）。因此 `blit`/`blitSprite`
 一律按**精确形参形状**（逐位基本类型）匹配：优先取 float（alpha）版本，仅剩 int（color）
 版本时降级为 `color = alpha<<24 | 0xFFFFFF`（ARGB tint，语义等价）。
+
+**判例（CompatResources，2026-12 CI 首证）**：按「运行时方法名」反射查找只对 unobf 的
+modern 线有效——legacy（1.21.11）是 remap 线，运行时只有 intermediary 名（`method_xxx`），
+mojmap 方法名必然查不到 → 返回 null → datapack scan 失败。故资源类门面**必须整文件分叉**：
+`src-legacy` 强类型直调（loom-remap 负责运行时符号），`src-modern` 保留反射版；分叉依据
+= 两线 ResourceManager/Resource 编译期形态完全一致（jvmsrc 双线核实）。同类问题对任何
+「名字字符串反射」的兼容层都成立，写新门面前先判断要不要分叉。
 
 ## FQN 稳定（可保持强类型）的判例
 

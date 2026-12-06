@@ -153,7 +153,7 @@ src/main/
 └── c/                # cubiomes submodule + xsm/ (AGENTS.md: C API & gotchas)
 src/gametest/         # E2E client gametest (see doc/testing.md)
 src/test/             # JUnit 单测 + native 集成测试 (see doc/testing.md)
-src-modern/           # modern 线专属源码（compat 反射版 CompatGui/CompatTextures）
+src-modern/           # modern 线专属源码（compat 反射版 CompatGui/CompatTextures/CompatResources）
 src-legacy/           # legacy 线专属源码（compat 直调版，loom remap 替代反射）
 versions/             # stonecutter 节点（每 MC 版本一个目录，gradle.properties 仅 loader/minecraft_dep）
 stonecutter.gradle.kts  # controller：活跃版本 + 双向 replacements（机械改名）
