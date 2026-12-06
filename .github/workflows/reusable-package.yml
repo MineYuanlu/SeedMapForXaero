@@ -3,7 +3,7 @@ name: reusable-package
 # 可复用 workflow：汇总 reusable-native-build 产出的全平台 native 进发布 JAR。
 # 流程：下载 5 个 native artifact → 放到 src/main/c/build*/ 对应目录 →
 # gradle 以 -PskipNativeBuild 打包双 jar（modern universal :26.1.2 + legacy :1.21.11，
-# processClientResources 映射进 JAR 的 /native/<os>/<arch>/）→
+# processClientResources 把全平台 native 合成单个 /native/native.tar.xz）→
 # 可选 C 单测 + 内置校验（断言两个 JAR 各含全平台 6 个 native 文件）→ 上传 artifact。
 on:
   workflow_call:

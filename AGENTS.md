@@ -97,7 +97,7 @@ gh workflow run build.yml --ref dev/xxx -f ref=<SHA>   # 任意提交（-f ref �
 
 ## Native build pipeline
 
-Single **universal JAR** bundles all native libs under `/native/<os>/<arch>/`; `Xsm.loadNativeLibrary` picks by `os.name` × `os.arch` × Android:
+Single **universal JAR** bundles all native libs in one `native/native.tar.xz`; `Xsm.loadNativeLibrary` 按 `os.name` × `os.arch` × Android 解压当前平台条目到 `<tmpdir>/xsm-native/<mod版本>-<os>-<arch>/` 后 `System.load`。归档内布局：
 
 ```
 native/linux/x86_64/libxsmcore.so    glibc（桌面/服务器，Linux x64）
@@ -107,6 +107,9 @@ native/android/x86_64/libxsmcore.so  bionic/NDK（FCL 模拟器/罕见 x86 Andro
 native/macos/universal/libxsmcore.dylib   universal，arm64+x86_64 一个文件
 native/windows/x86_64/xsmcore.dll
 ```
+
+- Release 产物统一 `-s` 链接 strip（CMakeLists）
+- xz 解压库 `org.tukaani:xz` 经 `include` 嵌套进 `META-INF/jars/`（Fabric loader 加入 classpath），编译期 `implementation`；打包用 buildscript 同一库（`packNativeTarXz`）。
 
 - **Android ≠ Linux-aarch64**：FCL/Pojav 的 JVM 链接 bionic（无版本化 SONAME），glibc 交叉编译的 `.so` 加载不了。必须用 Android NDK（`compileNativeAndroid`，需 `-PndkPath=<ndk>` 或 `ANDROID_NDK_HOME`）。FCL 用 `checkElfIsAndroid()`（DT_NEEDED 无 `libc.so.6`）判断。
 - macOS universal：`compileNative` 在 mac 上自动加 `-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64`，一个 dylib 覆盖 Intel + Apple Silicon。
