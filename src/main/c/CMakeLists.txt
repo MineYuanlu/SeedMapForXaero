@@ -60,6 +60,14 @@ if (WIN32)
     target_link_options(xsmcore PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 
+# Release 产物 strip 符号表/调试段：Android NDK 的 Release 默认带 -g（为 ndk-stack
+# 符号化），会把 .so 从 ~2.4 MiB 膨胀到 ~5.5 MiB；其余平台也残留 .symtab。
+# -s 由链接器驱动处理（GCC/Clang/MinGW/Apple ld 均支持），动态导出符号（.dynsym）
+# 保留，JNI 的 Java_* 与 xsmtest 链接不受影响。
+if (CMAKE_BUILD_TYPE STREQUAL "Release")
+    target_link_options(xsmcore PRIVATE -s)
+endif()
+
 # xsmtest
 add_executable(xsmtest ${XSM_TEST_SOURCES})
 target_include_directories(xsmtest PRIVATE cubiomes xsm/test)
