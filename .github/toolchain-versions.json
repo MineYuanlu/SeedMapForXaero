@@ -1,16 +1,16 @@
 {
   "schema": 1,
-  "updated": "2026-12-04T14:27:18Z",
+  "updated": "2026-12-08T15:49:25Z",
   "windows": {
     "msys2": {
       "packages": {
-        "mingw-w64-x86_64-crt": "14.0.0.r777.g38da246f8-1",
-        "mingw-w64-x86_64-headers": "14.0.0.r777.g38da246f8-1",
-        "mingw-w64-x86_64-libwinpthread": "14.0.0.r777.g38da246f8-1",
-        "mingw-w64-x86_64-winpthreads": "14.0.0.r777.g38da246f8-1",
+        "mingw-w64-x86_64-crt": "14.0.0.r777.g38da246f8-2",
+        "mingw-w64-x86_64-headers": "14.0.0.r777.g38da246f8-2",
+        "mingw-w64-x86_64-libwinpthread": "14.0.0.r777.g38da246f8-2",
+        "mingw-w64-x86_64-winpthreads": "14.0.0.r777.g38da246f8-2",
         "mingw-w64-x86_64-gcc": "16.2.0-7",
         "mingw-w64-x86_64-binutils": "2.47-5",
-        "mingw-w64-x86_64-cmake": "4.5.1-1",
+        "mingw-w64-x86_64-cmake": "4.5.1-2",
         "mingw-w64-x86_64-ninja": "1.13.2-1"
       }
     }
