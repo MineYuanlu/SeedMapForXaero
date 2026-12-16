@@ -1,6 +1,7 @@
 package bid.yuanlu.seedmap4xaero.client.nativeapi;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -172,6 +173,33 @@ class NativeIntegrationTest extends NativeMcTest {
     void lootNamesResolve() {
         assertNotNull(Xsm.itemName(0), "itemName(0) should resolve");
         assertNotNull(Xsm.enchantmentName(1), "enchantmentName(1) should resolve");
+    }
+
+    @Test
+    void endCityLoot() {
+        Xsm.setWorld(SEED, 1); // 末地
+        try {
+            final int[] pos = new int[] { -1, -1 };
+            Xsm.queryRegionStructuresGrid(StructureType.END_CITY.id,
+                    0, 0, 32, 32, 0, 0, 0, 0,
+                    (x, z, found, bx, bz, variant) -> {
+                        if (found && pos[0] < 0) {
+                            pos[0] = bx;
+                            pos[1] = bz;
+                        }
+                    });
+            assertTrue(pos[0] >= 0, "should find an end city");
+            var loot = Xsm.queryStructureLoot(StructureType.END_CITY.id, pos[0], pos[1]);
+            assertNotNull(loot, "end city should produce loot");
+            assertFalse(loot.isEmpty(), "end city should contain at least one loot chest");
+            for (var chest : loot) {
+                assertNotNull(chest.lootTable(), "loot table should resolve");
+                assertTrue(chest.lootTable().contains("end_city"),
+                        "unexpected end city loot table: " + chest.lootTable());
+            }
+        } finally {
+            Xsm.setWorld(SEED, 0);
+        }
     }
 
     @Test
