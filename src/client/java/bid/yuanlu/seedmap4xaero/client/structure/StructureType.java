@@ -26,15 +26,15 @@ import net.minecraft.resources.Identifier;
  */
 public enum StructureType {
     /** 地物 */
-    FEATURE(0, "feature", false, Integer.MAX_VALUE),
+    FEATURE(0, "feature", false, false, Integer.MAX_VALUE),
     /** 沙漠神殿 */
-    DESERT_PYRAMID(1, "desert_pyramid", true, Integer.MAX_VALUE),
+    DESERT_PYRAMID(1, "desert_pyramid", true, true, Integer.MAX_VALUE),
     /** 丛林神庙 */
-    JUNGLE_PYRAMID(2, "jungle_pyramid", true, Integer.MAX_VALUE),
+    JUNGLE_PYRAMID(2, "jungle_pyramid", true, true, Integer.MAX_VALUE),
     /** 沼泽小屋 */
-    SWAMP_HUT(3, "swamp_hut", true, Integer.MAX_VALUE),
+    SWAMP_HUT(3, "swamp_hut", true, false, Integer.MAX_VALUE),
     /** 雪屋 */
-    IGLOO(4, "igloo", true, Integer.MAX_VALUE) {
+    IGLOO(4, "igloo", true, true, Integer.MAX_VALUE) {
         private static final IntImmutableList VARIANTS = new IntImmutableList(new int[] { 0, 1 });
 
         @OverrideOnly
@@ -52,7 +52,7 @@ public enum StructureType {
 
     },
     /** 村庄 */
-    VILLAGE(5, "village", true, Integer.MAX_VALUE) {
+    VILLAGE(5, "village", true, false, Integer.MAX_VALUE) {
         private static final IntImmutableList VARIANTS = new IntImmutableList(
                 new int[] { 0, 1, 2, 3, 4, 8, 9, 10, 11, 12 });
 
@@ -78,9 +78,9 @@ public enum StructureType {
         }
     },
     /** 海底废墟 */
-    OCEAN_RUIN(6, "ocean_ruin", false, Integer.MAX_VALUE),
+    OCEAN_RUIN(6, "ocean_ruin", false, false, Integer.MAX_VALUE),
     /** 沉船 */
-    SHIPWRECK(7, "shipwreck", true, Integer.MAX_VALUE) {
+    SHIPWRECK(7, "shipwreck", true, true, Integer.MAX_VALUE) {
         private static final IntImmutableList VARIANTS = new IntImmutableList(new int[] { 0, 1 });
 
         @OverrideOnly
@@ -97,13 +97,13 @@ public enum StructureType {
         }
     },
     /** 海底神殿 */
-    MONUMENT(8, "monument", true, Integer.MAX_VALUE),
+    MONUMENT(8, "monument", true, false, Integer.MAX_VALUE),
     /** 林地府邸 */
-    MANSION(9, "mansion", true, Integer.MAX_VALUE),
+    MANSION(9, "mansion", true, false, Integer.MAX_VALUE),
     /** 掠夺者前哨站 */
-    OUTPOST(10, "outpost", true, Integer.MAX_VALUE),
+    OUTPOST(10, "outpost", true, true, Integer.MAX_VALUE),
     /** 废弃传送门（主世界） */
-    RUINED_PORTAL(11, "ruined_portal", false, Integer.MAX_VALUE) {
+    RUINED_PORTAL(11, "ruined_portal", false, true, Integer.MAX_VALUE) {
         private static final IntImmutableList VARIANTS = new IntImmutableList(new int[] { 0, 1 });
 
         @OverrideOnly
@@ -119,7 +119,7 @@ public enum StructureType {
         }
     },
     /** 废弃传送门（下界） */
-    RUINED_PORTAL_N(12, "ruined_portal_nether", false, Integer.MAX_VALUE) {
+    RUINED_PORTAL_N(12, "ruined_portal_nether", false, true, Integer.MAX_VALUE) {
         private static final IntImmutableList VARIANTS = new IntImmutableList(new int[] { 0, 1 });
 
         @OverrideOnly
@@ -135,15 +135,15 @@ public enum StructureType {
         }
     },
     /** 远古城市 */
-    ANCIENT_CITY(13, "ancient_city", true, Integer.MAX_VALUE),
+    ANCIENT_CITY(13, "ancient_city", true, false, Integer.MAX_VALUE),
     /** 埋藏的宝藏 */
-    TREASURE(14, "treasure", false, 2048, 0.01f * 0.0333f),
+    TREASURE(14, "treasure", false, true, 2048, 0.01f * 0.0333f),
     /** 废弃矿井 */
-    MINESHAFT(15, "mineshaft", false, 1024, 0.004f),
+    MINESHAFT(15, "mineshaft", false, false, 1024, 0.004f),
     /** 沙漠水井 */
-    DESERT_WELL(16, "desert_well", false, 2048, 0.001f * 0.0213f),
+    DESERT_WELL(16, "desert_well", false, false, 2048, 0.001f * 0.0213f),
     /** 紫晶洞 */
-    GEODE(17, "geode", false, 2048, 1f / 24) {
+    GEODE(17, "geode", false, false, 2048, 1f / 24) {
         private static final IntImmutableList VARIANTS = new IntImmutableList(new int[] { 0, 1 });
 
         @OverrideOnly
@@ -160,9 +160,9 @@ public enum StructureType {
         }
     },
     /** 下界要塞 */
-    FORTRESS(18, "fortress", true, Integer.MAX_VALUE),
+    FORTRESS(18, "fortress", true, true, Integer.MAX_VALUE),
     /** 堡垒遗迹 */
-    BASTION(19, "bastion", true, Integer.MAX_VALUE) {
+    BASTION(19, "bastion", true, true, Integer.MAX_VALUE) {
         private static final IntImmutableList VARIANTS = new IntImmutableList(new int[] { 0, 1, 2, 3 });
 
         @OverrideOnly
@@ -181,9 +181,9 @@ public enum StructureType {
         }
     },
     /** 下界化石 */
-    NETHER_FOSSIL(20, "nether_fossil", true, Integer.MAX_VALUE),
+    NETHER_FOSSIL(20, "nether_fossil", true, false, Integer.MAX_VALUE),
     /** 末地城 */
-    END_CITY(21, "end_city", true, Integer.MAX_VALUE) {
+    END_CITY(21, "end_city", true, true, Integer.MAX_VALUE) {
         private static final IntImmutableList VARIANTS = new IntImmutableList(new int[] { 0, 1 });
 
         @OverrideOnly
@@ -200,13 +200,13 @@ public enum StructureType {
         }
     },
     /** 末地折跃门 */
-    END_GATEWAY(22, "end_gateway", false, Integer.MAX_VALUE, 1f / 700 * 0.0883f),
+    END_GATEWAY(22, "end_gateway", false, false, Integer.MAX_VALUE, 1f / 700 * 0.0883f),
     /** 末地岛屿 */
-    END_ISLAND(23, "end_island", false, Integer.MAX_VALUE, 1f / 14),
+    END_ISLAND(23, "end_island", false, false, Integer.MAX_VALUE, 1f / 14),
     /** 古迹废墟 */
-    TRAIL_RUINS(24, "trail_ruins", false, Integer.MAX_VALUE),
+    TRAIL_RUINS(24, "trail_ruins", false, false, Integer.MAX_VALUE),
     /** 试炼密室 */
-    TRIAL_CHAMBERS(25, "trial_chambers", false, Integer.MAX_VALUE) {
+    TRIAL_CHAMBERS(25, "trial_chambers", false, false, Integer.MAX_VALUE) {
         private static final IntImmutableList VARIANTS = new IntImmutableList(new int[] { 0, 1, 2, 3 });
 
         @OverrideOnly
@@ -216,11 +216,11 @@ public enum StructureType {
         // TODO: 2bit的 variant暂时没搞清楚对应关系
     },
     /** 废弃营地 (26.3+) */
-    ABANDONED_CAMP(26, "abandoned_camp", true, Integer.MAX_VALUE),
+    ABANDONED_CAMP(26, "abandoned_camp", true, false, Integer.MAX_VALUE),
     /** 要塞 */
-    STRONGHOLD(27, "stronghold", true, Integer.MAX_VALUE),
+    STRONGHOLD(27, "stronghold", true, true, Integer.MAX_VALUE),
     /** 世界出生点 (Java 侧伪类型, 无 cubiomes 结构配置; id 超出 native FEATURE_NUM) */
-    WORLD_SPAWN(28, "world_spawn", true, Integer.MAX_VALUE);
+    WORLD_SPAWN(28, "world_spawn", true, false, Integer.MAX_VALUE);
 
     private static final class LoggerHolder {
         private static final Logger LOGGER = LoggerFactory.getLogger("seedmap4xaero/StructureType");
@@ -278,6 +278,8 @@ public enum StructureType {
     public final int id;
     public final String key;
     public final boolean enableDefault;
+    /** 是否支持战利品预览（C 端 xsmQueryStructureLoot 可查询；每个枚举项必须显式声明）。 */
+    public final boolean lootSupported;
     public final int maxRegionHide;
     /**
      * 变种码 -> 精灵图索引 映射; 下标 = 变种码 (与 C 端 XSM_VAR_* 位码一致),
@@ -298,14 +300,17 @@ public enum StructureType {
     /** config 缺失的告警是否已发 (只 warn 一次, 避免渲染循环刷屏)。 */
     private volatile boolean configMissingWarned;
 
-    private StructureType(int id, @NotNull String key, boolean enableDefault, int maxRegionHide) {
-        this(id, key, enableDefault, maxRegionHide, -1f);
+    private StructureType(int id, @NotNull String key, boolean enableDefault,
+            boolean lootSupported, int maxRegionHide) {
+        this(id, key, enableDefault, lootSupported, maxRegionHide, -1f);
     }
 
-    private StructureType(int id, @NotNull String key, boolean enableDefault, int maxRegionHide, float prob) {
+    private StructureType(int id, @NotNull String key, boolean enableDefault,
+            boolean lootSupported, int maxRegionHide, float prob) {
         this.id = id;
         this.key = key;
         this.enableDefault = enableDefault;
+        this.lootSupported = lootSupported;
         this.maxRegionHide = Math.min(maxRegionHide, MAX_REGION_HIDE);
         this.prob = prob;
     }

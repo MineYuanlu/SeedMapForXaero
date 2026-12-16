@@ -280,7 +280,7 @@ public class StructureOverlayMixin {
             return;
 
         // 悬浮快速查看: 命中战利品结构图标 → 建立 widget
-        if (xsm$hoverType != null && LootPreviewState.isLootSupported(xsm$hoverType)) {
+        if (xsm$hoverType != null && xsm$hoverType.lootSupported) {
             LootPreviewState.onHover(xsm$hoverType, xsm$hoverBlockX, xsm$hoverBlockZ,
                     xsm$hoverGuiX, xsm$hoverGuiZ, guiW, guiH);
         } else {

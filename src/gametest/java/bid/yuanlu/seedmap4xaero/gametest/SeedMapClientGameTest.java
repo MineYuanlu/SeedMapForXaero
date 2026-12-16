@@ -790,7 +790,7 @@ public class SeedMapClientGameTest implements FabricClientGameTest {
     /** 找一个战利品容器数 >= 2 的结构 (翻页测试需要多容器)。 */
     private static @Nullable LootTarget findMultiChestLootStructure(Minecraft client) {
         for (var entry : StructureCache.REGIONS.entrySet()) {
-            if (!LootPreviewState.isLootSupported(entry.getKey())) {
+            if (!entry.getKey().lootSupported) {
                 continue;
             }
             for (var pos : entry.getValue()) {
@@ -829,7 +829,7 @@ public class SeedMapClientGameTest implements FabricClientGameTest {
     /** 找一个能产出非空战利品的结构 (真实位置优先, 退化为栅格扫描沙漠神殿)。 */
     private static @Nullable LootTarget findLootStructure(Minecraft client) {
         for (var entry : StructureCache.REGIONS.entrySet()) {
-            if (!LootPreviewState.isLootSupported(entry.getKey())) {
+            if (!entry.getKey().lootSupported) {
                 continue;
             }
             for (var pos : entry.getValue()) {

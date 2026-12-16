@@ -1,7 +1,6 @@
 package bid.yuanlu.seedmap4xaero.client.structure;
 
 import java.util.List;
-import java.util.Set;
 
 import org.jetbrains.annotations.Nullable;
 
@@ -41,22 +40,6 @@ public final class LootPreviewState {
     /** 图标半宽像素 (结构图标基础尺寸 20 × 缩放 / 2)。 */
     private static final int ICON_HALF = 10;
 
-    /** C 端 xsmQueryStructureLoot 支持的结构类型 id 集合。 */
-    private static final Set<Integer> LOOT_SUPPORTED = Set.of(
-            1,  // Desert_Pyramid
-            2,  // Jungle_Pyramid
-            4,  // Igloo
-            7,  // Shipwreck
-            10, // Outpost
-            11, // Ruined_Portal
-            12, // Ruined_Portal_N
-            14, // Treasure
-            18, // Fortress
-            19, // Bastion
-            20, // End_City
-            25  // Stronghold
-    );
-
     private static final java.util.Map<LootKey, List<ChestLoot>> LOOT_CACHE = new java.util.HashMap<>();
 
     /** 当前活跃的悬浮框; null = 无。 */
@@ -71,11 +54,6 @@ public final class LootPreviewState {
     private static double hoverGuiW, hoverGuiH;
     /** 当前 widget 对应的结构坐标; 未变化时避免逐帧重建 (保留翻页状态)。 */
     private static @Nullable LootPos widgetPos;
-
-    /** 该结构类型是否支持战利品查询。 */
-    public static boolean isLootSupported(StructureType type) {
-        return LOOT_SUPPORTED.contains(type.id);
-    }
 
     /** 生成缓存的 key (structureType, blockX, blockZ)。 */
     private record LootKey(int type, int blockX, int blockZ) {
