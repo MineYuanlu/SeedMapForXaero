@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "generated": "2026-12-14T19:02:00Z",
+  "generated": "2026-12-21T10:27:14Z",
   "minMinecraft": "1.21.11",
   "versions": [
     {
@@ -12,7 +12,7 @@
       "xaeroOldest": "1.46.2",
       "xaeroNewest": "1.47.3",
       "xaeroMinimap": "26.6.3",
-      "fabricApi": "0.169.4+26.3"
+      "fabricApi": "0.170.0+26.3"
     },
     {
       "id": "26.2",
