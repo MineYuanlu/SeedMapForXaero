@@ -7,6 +7,7 @@
 [![matrix-test](https://github.com/MineYuanlu/SeedMapForXaero/actions/workflows/matrix-test.yml/badge.svg?branch=master)](https://github.com/MineYuanlu/SeedMapForXaero/actions/workflows/matrix-test.yml)
 [![release](https://img.shields.io/github/v/release/MineYuanlu/SeedMapForXaero)](https://github.com/MineYuanlu/SeedMapForXaero/releases)
 [![mcmod.cn](https://img.shields.io/badge/mcmod.cn-发布页-blue)](https://www.mcmod.cn/class/29438.html)
+[![curseforge](https://img.shields.io/curseforge/dt/1774452?logo=curseforge)](https://www.curseforge.com/minecraft/mc-mods/seed-map-for-xaero)
 
 在 Xaero's World Map 上显示基于种子的生物群系和结构预览，由 cubiomes 原生库驱动。
 
@@ -15,6 +16,12 @@
 <div align="center">
    <img src="doc/hero.png" width="800" alt="展示图">
 </div>
+
+## 下载
+
+- [CurseForge](https://www.curseforge.com/minecraft/mc-mods/seed-map-for-xaero)
+- [GitHub Releases](https://github.com/MineYuanlu/SeedMapForXaero/releases)
+- [MC百科](https://www.mcmod.cn/class/29438.html)
 
 ## 使用方法
 
@@ -141,17 +148,19 @@ cmake --build build-test --target xsmtest
 
 ### CI/CD
 
-`.github/workflows/` 下五个 workflow：
+`.github/workflows/` 下七个 workflow：
 
 | 工作流                 | 触发方式          | 行为                                                        |
 | ---------------------- | ----------------- | ----------------------------------------------------------- |
+| `pr-check.yml`         | 非 master 推送 / PR | 快速检查：C 单测 + JUnit + 双变体 JAR（Linux）              |
 | `build.yml`            | 推送 / PR         | 非 master：Linux 构建；master/tag：全平台原生编译 + 打包    |
 | `build-test-jar.yml`   | workflow_dispatch | 手动构建 universal JAR（全平台 native + 内置校验），不 bump/不发版 |
 | `matrix-test.yml`      | 推送 / 手动       | 每节点 × 新旧 Xaero 的版本矩阵 + 客户端 E2E GameTest          |
 | `refresh-versions.yml` | 每周一 + 手动     | 刷新 `versions.json` 版本矩阵（有变更才提交）               |
-| `release.yml`          | workflow_dispatch | 版本提升 + 全平台编译 + Modrinth + Release                  |
+| `refresh-toolchain.yml`| 每周二 + 手动     | 刷新 CI 工具链版本（全绿才快进推 master）                   |
+| `release.yml`          | workflow_dispatch | 版本提升 + 全平台编译 + CurseForge + Modrinth + Release     |
 
-Modrinth project ID: `UoJSF4vW`
+Modrinth project ID: `UoJSF4vW` · CurseForge project ID: `1774452`（[seed-map-for-xaero](https://www.curseforge.com/minecraft/mc-mods/seed-map-for-xaero)）
 
 发布产物（含 native 二进制）的来源证明与验证方法见 `doc/build-verification.md`：每个 Release 附 `SHA256SUMS` 与 SLSA 构建来源证明（`gh attestation verify` 可验）。
 

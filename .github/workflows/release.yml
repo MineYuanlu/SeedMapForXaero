@@ -1,7 +1,7 @@
 name: release
 
 # 手动发布：bump 版本并打 tag → 【notes: AI 生成发布说明 ∥ natives: 编译全平台 native
-# （reusable-native-build）】→ 汇总 JAR、发布 Modrinth + GitHub Release。
+# （reusable-native-build）】→ 汇总 JAR、发布 CurseForge → Modrinth → GitHub Release。
 # 发布说明三级回退：手动 input → AI 生成（notes job）→ git log changelog；AI 生成可经 notes_prompt 微调。
 on:
   workflow_dispatch:
@@ -357,6 +357,21 @@ jobs:
           subject-path: |
             build/release/*.jar
             build/release/SHA256SUMS
+      # CurseForge 先于 Modrinth/GitHub Release：任一上传失败阻断后续发布。
+      # ⚠ 上传非幂等（失败可能已创建文件），不重试；重跑前先检查 CF Files 页
+      - name: Publish to CurseForge
+        run: |
+          VERSION="${{ needs.bump.outputs.version }}"
+          for ARTIFACT in modern legacy; do
+            SUFFIX=$(python3 -c "import json;v=json.load(open('versions.json'));print(next(r['artifactVersion'] for r in v['versions'] if r['artifact']=='$ARTIFACT'))")
+            python3 .github/scripts/publish_curseforge.py \
+              --artifact "$ARTIFACT" \
+              --version "$VERSION" \
+              "build/release/seed-map-for-xaero-${VERSION}+mc${SUFFIX}.jar"
+          done
+        env:
+          CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
+          CHANGELOG: ${{ env.CHANGELOG }}
       - name: Publish to Modrinth
         run: |
           # 双 artifact 分开上报：modern 节点带 26.x 游戏版本行，legacy 节点带 1.21.x 行
