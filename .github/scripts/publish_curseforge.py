@@ -14,7 +14,8 @@ Game version IDs are resolved live from the CurseForge Upload API
 (https://minecraft.curseforge.com/api/game/version-types and
 /api/game/versions). Targets come from versions.json rows of the given
 artifact family (modern = 26.x rows, legacy = 1.21.x rows), matching
-build.gradle publishMods — so new MC lines need no maintenance here.
+build.gradle publishMods, plus the Client environment (CF rejects uploads
+without an Environment group version) — so new MC lines need no maintenance here.
 
 Only stdlib is used (no pip install), mirroring tools/resolve_versions.py.
 """
@@ -43,6 +44,7 @@ DENY_RE = re.compile(
 )
 
 LOADERS = ("Fabric", "Forge", "NeoForge", "Quilt")
+ENVIRONMENTS = ("Client",)  # 纯客户端模组；CF 要求 gameVersions 至少含一个 Environment 组版本
 
 
 def _request(req: urllib.request.Request) -> bytes:
@@ -117,6 +119,7 @@ def targets_from_versions_json(artifact: str) -> tuple[str, list[str]]:
     java = sorted({v.get("java") for v in rows if v.get("java")})
     names = [f"Java {j}" for j in java]
     names += [v["id"] for v in rows]
+    names += list(ENVIRONMENTS)
     names.append("Fabric")
     return artifact_versions.pop(), names
 
@@ -143,7 +146,8 @@ def resolve_gameversions(
     CF type names are inconsistent across lines ("Minecraft 26.1" holds
     26.1/26.1.1/26.1.2, "26.2" holds 26.2, ...), duplicate names exist under
     unknown/legacy type IDs and under Addons; per target:
-      1) Java targets require type "Java"; loader targets require "Modloader"
+      1) Java targets require type "Java"; loader targets require "Modloader";
+         Client target requires type "Environment"
       2) MC targets drop entries whose type is unknown or non-version (DENY_RE)
       3) among the rest, prefer type "Minecraft <v>" or "<v>"
     """
@@ -154,6 +158,9 @@ def resolve_gameversions(
         elif name in LOADERS:
             pool = [v for v in vers if v["name"] == name
                     and type_names.get(int(v["gameVersionTypeID"])) == "Modloader"]
+        elif name in ENVIRONMENTS:
+            pool = [v for v in vers if v["name"] == name
+                    and type_names.get(int(v["gameVersionTypeID"])) == "Environment"]
         else:
             pool = [v for v in vers if v["name"] == name
                     and int(v.get("gameVersionTypeID", 0)) in type_names
@@ -198,8 +205,8 @@ def main() -> None:
     version = args.version or version_from_jar(jar)
 
     artifact_version, targets = targets_from_versions_json(args.artifact)
-    if len(targets) < 3:
-        raise SystemExit(f"ERROR: only {len(targets)} targets derived from versions.json (expected >=3)")
+    if len(targets) < 4:
+        raise SystemExit(f"ERROR: only {len(targets)} targets derived from versions.json (expected >=4)")
     print(f"targets ({args.artifact}): {' '.join(targets)}")
 
     type_names, vers = load_api_data(token)
