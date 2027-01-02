@@ -122,7 +122,9 @@ native/windows/x86_64/xsmcore.dll
 
 ## Release
 
-`workflow_dispatch` in `.github/workflows/release.yml` with patch/minor/major choice. **Tag-only**（无 bump commit，不触碰受保护的 master）：按最新可达 `v*` tag 计算 bump，在 master HEAD 打 tag 并推送，然后 builds native matrix, creates GitHub Release, publishes to Modrinth (projectId `UoJSF4vW`)。
+`workflow_dispatch` in `.github/workflows/release.yml` with patch/minor/major choice. **Tag-only**（无 bump commit，不触碰受保护的 master）：按最新可达 `v*` tag 计算 bump，在 master HEAD 打 tag 并推送，然后 builds native matrix, publishes to CurseForge first (projectId `1774452`, secret `CURSEFORGE_TOKEN`; failure blocks Modrinth + GitHub Release), then Modrinth (projectId `UoJSF4vW`), creates GitHub Release.
+
+CurseForge 发布用 `.github/scripts/publish_curseforge.py`，按 `versions.json` 的 `artifact` 家族分两次上传双 JAR（modern `+mc26.x` 覆盖 26.x 行 + Java 25；legacy `+mc1.21.11` 覆盖 1.21.11 + Java 21），displayName 为 `vX.Y.Z (mc26.x)` / `vX.Y.Z (mc1.21.11)`。CF 的数字 `gameVersions` ID 实时从 Upload API（`/api/game/version-types`、`/api/game/versions`）解析：同名条目按 type 过滤未知/Addons 并优先精确类型——无需维护 ID 映射表。离线测试：`CF_FIXTURE_DIR=<dir>`（含 `version-types.json` / `game-versions.json`）+ `--dry-run`。
 
 版本号单一事实源是 git tag，由 `build.gradle` 顶部算法确定性计算：HEAD == tag 且干净 → `X.Y.Z`；否则 → `X.Y.Z+<n>.<hash>[.dirty]`（dirty 含 untracked）。CI 各 job checkout 需 `fetch-depth: 0` + `fetch-tags: true`；`-Pmod_version=...` 可手动覆盖（调试/复现 release 构建）。
 

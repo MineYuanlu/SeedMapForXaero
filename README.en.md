@@ -7,6 +7,7 @@
 [![matrix-test](https://github.com/MineYuanlu/SeedMapForXaero/actions/workflows/matrix-test.yml/badge.svg?branch=master)](https://github.com/MineYuanlu/SeedMapForXaero/actions/workflows/matrix-test.yml)
 [![release](https://img.shields.io/github/v/release/MineYuanlu/SeedMapForXaero)](https://github.com/MineYuanlu/SeedMapForXaero/releases)
 [![mcmod.cn](https://img.shields.io/badge/mcmod.cn-release_page-blue)](https://www.mcmod.cn/class/29438.html)
+[![curseforge](https://img.shields.io/curseforge/dt/1774452?logo=curseforge)](https://www.curseforge.com/minecraft/mc-mods/seed-map-for-xaero)
 
 Seed-based biome and structure preview on Xaero's World Map, powered by cubiomes native library.
 
@@ -15,6 +16,12 @@ Seed-based biome and structure preview on Xaero's World Map, powered by cubiomes
 <div align="center">
    <img src="doc/hero.png" width="800" alt="Showcase">
 </div>
+
+## Download
+
+- [CurseForge](https://www.curseforge.com/minecraft/mc-mods/seed-map-for-xaero)
+- [GitHub Releases](https://github.com/MineYuanlu/SeedMapForXaero/releases)
+- [MC百科](https://www.mcmod.cn/class/29438.html) (Chinese community)
 
 ## Usage
 
@@ -141,17 +148,19 @@ Add `-DDEBUG_TIMINGS=ON` to enable performance timing.
 
 ### CI/CD
 
-Five workflows in `.github/workflows/`:
+Seven workflows in `.github/workflows/`:
 
 | Workflow               | Trigger           | Action                                                              |
 | ---------------------- | ----------------- | ------------------------------------------------------------------- |
+| `pr-check.yml`         | Non-master push / PR | Quick check: C unit tests + JUnit + dual-variant JAR (Linux)      |
 | `build.yml`            | Push / PR         | Non-master: Linux build; master/tag: all-platform native + package |
 | `build-test-jar.yml`   | workflow_dispatch | Manual universal JAR build (all-platform native + built-in checks), no bump/release |
 | `matrix-test.yml`      | Push / manual     | Per-node version matrix (old/new Xaero) + client E2E GameTest         |
 | `refresh-versions.yml` | Weekly + manual   | Refresh `versions.json` matrix (commits only on real changes)       |
-| `release.yml`          | workflow_dispatch | Version bump + all-platform build + Modrinth + Release              |
+| `refresh-toolchain.yml`| Weekly + manual   | Refresh CI toolchain versions (fast-forward to master only if all green) |
+| `release.yml`          | workflow_dispatch | Version bump + all-platform build + CurseForge + Modrinth + Release |
 
-Modrinth project ID: `UoJSF4vW`
+Modrinth project ID: `UoJSF4vW` · CurseForge project ID: `1774452` ([seed-map-for-xaero](https://www.curseforge.com/minecraft/mc-mods/seed-map-for-xaero))
 
 Build provenance & verification for published artifacts (incl. native binaries): `doc/build-verification.md`. Every release ships a `SHA256SUMS` and SLSA build provenance (`gh attestation verify`).
 
