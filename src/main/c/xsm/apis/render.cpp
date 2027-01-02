@@ -637,6 +637,13 @@ uint32_t queryRegionStructuresGrid(int32_t structureType, int32_t rx0,
         if (outVariant) outVariant[idx] = 0;
         continue;
       }
+      // 1.18+ 地表高度检查 (沙漠神殿/丛林神庙/林地府邸 四角高度须高于海平面);
+      // cubiomes 内部对 mc<=1.17 及其它结构恒返回 1
+      if (!isViableStructureTerrain(structureType, &tn.g, pos.x, pos.z)) {
+        outFound[idx] = 0;
+        if (outVariant) outVariant[idx] = 0;
+        continue;
+      }
       if (structureType == End_City && tn.g.dim == DIM_END &&
           !isViableEndCityTerrain(&tn.g, &endSn, pos.x, pos.z)) {
         outFound[idx] = 0;
@@ -725,6 +732,8 @@ uint32_t querySparseStructures(int32_t structureType,
       if (!getStructurePos(structureType, tn.g.mc, tn.g.seed, x, z, &pos)) continue;
       if (!bypassViability && !isViableStructurePos(structureType, &tn.g, pos.x, pos.z, 0)) continue;
       if (bypassViability && !xsmEndIslandViable(&tn.g, pos.x, pos.z)) continue;
+      // 1.18+ 地表高度检查 (沙漠神殿/丛林神庙/林地府邸); 其它类型恒通过
+      if (!isViableStructureTerrain(structureType, &tn.g, pos.x, pos.z)) continue;
 
       if (n >= (uint32_t)cap) {
         *outNext = lin;
